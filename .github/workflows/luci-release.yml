@@ -22,9 +22,9 @@ jobs:
       run:
         working-directory: luci-app-openlist-rs
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -42,7 +42,7 @@ jobs:
       - name: Run release checks and build packages
         run: scripts/release-check.sh "${{ steps.version.outputs.value }}" dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: luci-packages-unsigned
           path: luci-app-openlist-rs/dist/*
@@ -56,9 +56,9 @@ jobs:
       - name: Install git for checkout
         run: apk add --no-cache git
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: luci-packages-unsigned
           path: luci-app-openlist-rs/dist
@@ -95,7 +95,7 @@ jobs:
           done
           sha256sum $files > sha256sums.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: luci-packages-final
           path: luci-app-openlist-rs/dist/*
@@ -105,9 +105,9 @@ jobs:
     needs: sign
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: luci-packages-final
           path: luci-app-openlist-rs/dist
