@@ -15,8 +15,10 @@ var callSettingsSave = rpc.declare({
 	params: [
 		'core_repository',
 		'download_proxy',
+		'download_mirror',
 		'github_token',
 		'clear_download_proxy',
+		'clear_download_mirror',
 		'clear_github_token',
 		'log_syslog'
 	],
@@ -103,14 +105,20 @@ function proxyDescription() {
 	return _('Format: http://host:port, https://host:port, socks5://host:port or socks5h://host:port. Use http://user:pass@host:port when authentication is required. curl must be installed to use a download proxy.');
 }
 
+function mirrorDescription() {
+	return _('Optional URL prefix for GitHub download acceleration, e.g. https://ghfast.top/ . Release archives are fetched through this prefix while SHA256 checksums always come from GitHub directly.');
+}
+
 function saveSettings() {
 	ui.showModal(_('OpenList-rs'), [ E('p', {}, _('Saving settings...')) ]);
 
 	return L.resolveDefault(callSettingsSave(
 		field('openlist-setting-core-repository') || 'tagore-cai/openlist-rs',
 		field('openlist-setting-download-proxy'),
+		field('openlist-setting-download-mirror'),
 		field('openlist-setting-github-token'),
 		checked('openlist-setting-clear-download-proxy'),
+		checked('openlist-setting-clear-download-mirror'),
 		checked('openlist-setting-clear-github-token'),
 		checked('openlist-setting-log-syslog') ? '1' : '0'
 	), null).then(function(result) {
@@ -127,11 +135,15 @@ function saveSettings() {
 		var clearProxy = document.getElementById('openlist-setting-clear-download-proxy');
 		if (clearProxy)
 			clearProxy.checked = false;
+		var clearMirror = document.getElementById('openlist-setting-clear-download-mirror');
+		if (clearMirror)
+			clearMirror.checked = false;
 		var clearToken = document.getElementById('openlist-setting-clear-github-token');
 		if (clearToken)
 			clearToken.checked = false;
 
 		setClearOptionVisible('openlist-setting-clear-download-proxy', result.download_proxy_set);
+		setClearOptionVisible('openlist-setting-clear-download-mirror', result.download_mirror_set);
 		setClearOptionVisible('openlist-setting-clear-github-token', result.github_token_set);
 		setDescription('openlist-setting-github-token-description',
 			result.github_token_set ? _('A token is currently configured. Enter a new value to replace it.') : _('Optional. The token is never shown after saving.'));
@@ -173,6 +185,13 @@ return view.extend({
 						'openlist-setting-clear-download-proxy',
 						_('Clear configured download proxy'),
 						settings.download_proxy_set)),
+					row(_('Download mirror'), secretSettingInput(
+						textInput('openlist-setting-download-mirror', settings.download_mirror || '', false, _('Example: https://ghfast.top/')),
+						'openlist-setting-download-mirror-description',
+						mirrorDescription(),
+						'openlist-setting-clear-download-mirror',
+						_('Clear configured download mirror'),
+						settings.download_mirror_set)),
 					row(_('GitHub token'), secretSettingInput(
 						textInput('openlist-setting-github-token', '', true),
 						'openlist-setting-github-token-description',

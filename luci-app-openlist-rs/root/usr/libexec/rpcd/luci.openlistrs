@@ -25,6 +25,7 @@ LOG_SYSLOG=1
 CORE_REPOSITORY="$DEFAULT_CORE_REPOSITORY"
 CORE_TAG=""
 DOWNLOAD_PROXY=""
+DOWNLOAD_MIRROR=""
 GITHUB_TOKEN=""
 DOWNLOAD_ERROR=""
 DOWNLOAD_RC=""
@@ -170,6 +171,7 @@ load_settings() {
 	CORE_REPOSITORY="$(uci_get core_repository "$DEFAULT_CORE_REPOSITORY")"
 	CORE_TAG="$(uci_get core_tag '')"
 	DOWNLOAD_PROXY="$(uci_get download_proxy '')"
+	DOWNLOAD_MIRROR="$(uci_get download_mirror '')"
 	GITHUB_TOKEN="$(uci_get github_token '')"
 	LOG_SYSLOG="$(uci_get log_syslog 1)"
 	case "$LOG_SYSLOG" in
@@ -552,6 +554,17 @@ require_download_transport() {
 	return 1
 }
 
+# Prefix a GitHub release URL with the configured mirror, if any.
+# Only applies to the archive; checksum sidecars always use the official URL.
+mirror_url() {
+	OFFICIAL="$1"
+	if [ -n "$DOWNLOAD_MIRROR" ]; then
+		printf '%s%s' "$DOWNLOAD_MIRROR" "$OFFICIAL"
+	else
+		printf '%s' "$OFFICIAL"
+	fi
+}
+
 download_to_file() {
 	URL="$1"
 	OUT="$2"
@@ -609,15 +622,46 @@ download_stdout() {
 	fi
 }
 
+# Resolve the final URL after redirects, used to extract the tag from
+# github.com/<repo>/releases/latest when the API is unavailable.
+resolve_redirect() {
+	URL="$1"
+	if command -v curl >/dev/null 2>&1; then
+		if [ -n "$GITHUB_TOKEN" ]; then
+			curl -sL -o /dev/null -w '%{url_effective}' --connect-timeout 10 --max-time 30 \
+				-H "Authorization: Bearer $GITHUB_TOKEN" "$URL" 2>/dev/null
+		else
+			curl -sL -o /dev/null -w '%{url_effective}' --connect-timeout 10 --max-time 30 "$URL" 2>/dev/null
+		fi
+	elif command -v wget >/dev/null 2>&1; then
+		wget -S -q -O /dev/null "$URL" 2>&1 | sed -n 's/^ *Location: //p' | tail -n 1
+	elif command -v uclient-fetch >/dev/null 2>&1; then
+		uclient-fetch -q -O /dev/null "$URL" 2>&1 | sed -n 's/^ *Location: //p' | tail -n 1
+	else
+		return 1
+	fi
+}
+
 resolve_version_tag() {
 	REQUESTED="${1:-}"
 	[ -n "$REQUESTED" ] && [ "$REQUESTED" != "latest" ] && {
 		printf '%s' "$REQUESTED"
 		return 0
 	}
+
+	# Try the API first; it gives a clean tag_name when available.
 	API_URL="$GITHUB_API_BASE/repos/$CORE_REPOSITORY/releases/latest"
 	JSON="$(download_stdout "$API_URL" 2>/dev/null || true)"
 	TAG="$(printf '%s' "$JSON" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | sed -n '1p')"
+
+	# Fallback: github.com/releases/latest redirects to .../tag/<tag>.
+	# This host is more likely reachable (and mirror-friendly) than api.github.com.
+	if [ -z "$TAG" ]; then
+		LATEST_URL="$(mirror_url "https://github.com/$CORE_REPOSITORY/releases/latest")"
+		EFFECTIVE="$(resolve_redirect "$LATEST_URL" 2>/dev/null || true)"
+		TAG="$(printf '%s' "$EFFECTIVE" | sed -n 's#.*/releases/tag/\([^/?#]*\).*#\1#p' | sed -n '1p')"
+	fi
+
 	[ -n "$TAG" ] || {
 		DOWNLOAD_ERROR="could not resolve the latest release tag from GitHub"
 		return 1
@@ -725,15 +769,17 @@ install_from_release() {
 	SHA_FILE="$ARCHIVE.sha256"
 	BASE_URL="https://github.com/$CORE_REPOSITORY/releases/download/$TAG"
 
+	ARCHIVE_URL="$(mirror_url "$BASE_URL/$ASSET.tar.gz")"
+	SHA_URL="$BASE_URL/$ASSET.tar.gz.sha256"
 	progress_log "info" "downloading $ASSET.tar.gz"
-	if ! download_to_file "$BASE_URL/$ASSET.tar.gz" "$ARCHIVE"; then
-		core_error "download_failed" "failed to download the release archive: ${DOWNLOAD_ERROR:-unknown error}" "download" "$BASE_URL/$ASSET.tar.gz"
+	if ! download_to_file "$ARCHIVE_URL" "$ARCHIVE"; then
+		core_error "download_failed" "failed to download the release archive: ${DOWNLOAD_ERROR:-unknown error}" "download" "$ARCHIVE_URL"
 		rm -rf "$WORK_DIR"
 		return 1
 	fi
-	progress_log "info" "downloading $ASSET.tar.gz.sha256"
-	if ! download_to_file "$BASE_URL/$ASSET.tar.gz.sha256" "$SHA_FILE"; then
-		core_error "checksum_download_failed" "failed to download the release checksum: ${DOWNLOAD_ERROR:-unknown error}" "verify" "$BASE_URL/$ASSET.tar.gz.sha256"
+	progress_log "info" "downloading $ASSET.tar.gz.sha256 (official)"
+	if ! download_to_file "$SHA_URL" "$SHA_FILE"; then
+		core_error "checksum_download_failed" "failed to download the release checksum: ${DOWNLOAD_ERROR:-unknown error}" "verify" "$SHA_URL"
 		rm -rf "$WORK_DIR"
 		return 1
 	fi
@@ -1050,8 +1096,10 @@ emit_config_save() {
 emit_settings_read() {
 	load_settings
 	PROXY_SET=0
+	MIRROR_SET=0
 	TOKEN_SET=0
 	[ -n "$DOWNLOAD_PROXY" ] && PROXY_SET=1
+	[ -n "$DOWNLOAD_MIRROR" ] && MIRROR_SET=1
 	[ -n "$GITHUB_TOKEN" ] && TOKEN_SET=1
 	printf '{'
 	printf '"ok":true,'
@@ -1063,9 +1111,13 @@ emit_settings_read() {
 	printf ','
 	json_field_string download_proxy "$DOWNLOAD_PROXY"
 	printf ','
+	json_field_string download_mirror "$DOWNLOAD_MIRROR"
+	printf ','
 	json_field_string github_token ''
 	printf ',"download_proxy_set":'
 	json_bool "$PROXY_SET"
+	printf ',"download_mirror_set":'
+	json_bool "$MIRROR_SET"
 	printf ',"github_token_set":'
 	json_bool "$TOKEN_SET"
 	printf '}\n'
@@ -1081,6 +1133,7 @@ emit_settings_save() {
 
 	REPO_VALUE="$(input_value core_repository "$INPUT")"
 	PROXY_VALUE="$(input_value download_proxy "$INPUT")"
+	MIRROR_VALUE="$(input_value download_mirror "$INPUT")"
 	TOKEN_VALUE="$(input_value github_token "$INPUT")"
 	LOG_VALUE="$LOG_SYSLOG"
 	if input_has_key log_syslog "$INPUT"; then
@@ -1096,9 +1149,22 @@ emit_settings_save() {
 		json_error "invalid_core_repository" "core_repository contains unsupported characters"
 		return 1
 	fi
-	if ! safe_single_line_value "$PROXY_VALUE" || ! safe_single_line_value "$TOKEN_VALUE"; then
+	if ! safe_single_line_value "$PROXY_VALUE" || ! safe_single_line_value "$MIRROR_VALUE" || ! safe_single_line_value "$TOKEN_VALUE"; then
 		json_error "invalid_settings" "settings values must be single-line strings"
 		return 1
+	fi
+	if [ -n "$MIRROR_VALUE" ]; then
+		case "$MIRROR_VALUE" in
+			http://*|https://*) ;;
+			*)
+				json_error "invalid_download_mirror" "download mirror must start with http:// or https://"
+				return 1
+				;;
+		esac
+		case "$MIRROR_VALUE" in
+			*/) ;;
+			*) MIRROR_VALUE="$MIRROR_VALUE/" ;;
+		esac
 	fi
 	case "$LOG_VALUE" in
 		0|1) ;;
@@ -1120,6 +1186,16 @@ emit_settings_save() {
 	elif [ -n "$PROXY_VALUE" ]; then
 		uci -q set "$UCI_PACKAGE.$UCI_SECTION.download_proxy=$PROXY_VALUE" || {
 			json_error "settings_save_failed" "failed to set download_proxy"
+			return 1
+		}
+	fi
+
+	CLEAR_MIRROR="$(input_bool clear_download_mirror "$INPUT")"
+	if [ "$CLEAR_MIRROR" = "1" ]; then
+		uci -q delete "$UCI_PACKAGE.$UCI_SECTION.download_mirror" >/dev/null 2>&1 || true
+	elif [ -n "$MIRROR_VALUE" ]; then
+		uci -q set "$UCI_PACKAGE.$UCI_SECTION.download_mirror=$MIRROR_VALUE" || {
+			json_error "settings_save_failed" "failed to set download_mirror"
 			return 1
 		}
 	fi
@@ -1195,7 +1271,7 @@ case "${1:-}" in
 		printf '"config_read":{},'
 		printf '"config_save":{"addr":"string","port":"string","data_dir":"string","restart":"boolean"},'
 		printf '"settings_read":{},'
-		printf '"settings_save":{"core_repository":"string","download_proxy":"string","github_token":"string","clear_download_proxy":"boolean","clear_github_token":"boolean","log_syslog":"string"},'
+		printf '"settings_save":{"core_repository":"string","download_proxy":"string","download_mirror":"string","github_token":"string","clear_download_proxy":"boolean","clear_download_mirror":"boolean","clear_github_token":"boolean","log_syslog":"string"},'
 		printf '"logs_recent":{"limit":"number"}'
 		printf '}\n'
 		;;

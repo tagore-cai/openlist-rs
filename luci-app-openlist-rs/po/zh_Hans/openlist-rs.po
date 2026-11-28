@@ -37,6 +37,9 @@ msgstr "清空"
 msgid "Clear configured GitHub token"
 msgstr "清除已配置的 GitHub Token"
 
+msgid "Clear configured download mirror"
+msgstr "清除已配置的下载镜像"
+
 msgid "Clear configured download proxy"
 msgstr "清除已配置的下载代理"
 
@@ -85,6 +88,9 @@ msgstr "删除数据目录"
 msgid "Disable"
 msgstr "禁用"
 
+msgid "Download mirror"
+msgstr "下载镜像"
+
 msgid "Download proxy"
 msgstr "下载代理"
 
@@ -96,6 +102,9 @@ msgstr "错误"
 
 msgid "Example: http://127.0.0.1:7890"
 msgstr "示例：http://127.0.0.1:7890"
+
+msgid "Example: https://ghfast.top/"
+msgstr "示例：https://ghfast.top/"
 
 msgid "Failed to save configuration"
 msgstr "保存配置失败"
@@ -183,6 +192,9 @@ msgstr "OpenList-rs 已在运行。"
 
 msgid "OpenList-rs is already stopped."
 msgstr "OpenList-rs 已停止。"
+
+msgid "Optional URL prefix for GitHub download acceleration, e.g. https://ghfast.top/ . Release archives are fetched through this prefix while SHA256 checksums always come from GitHub directly."
+msgstr "可选的 GitHub 下载加速 URL 前缀，例如 https://ghfast.top/ 。发布归档通过该前缀下载，SHA256 校验文件始终从 GitHub 官方获取。"
 
 msgid "Optional. The token is never shown after saving."
 msgstr "可选。保存后不会再显示 Token。"

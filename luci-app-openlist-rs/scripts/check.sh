@@ -207,6 +207,18 @@ printf '%s' '{"log_syslog":"invalid"}' |
 	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call settings_save |
 	json_ok "v.ok === false && v.code === 'invalid_log_syslog'"
 
+# Download mirror: invalid scheme rejected, valid value saved with trailing slash.
+printf '%s' '{"download_mirror":"ftp://bad.example/"}' |
+	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call settings_save |
+	json_ok "v.ok === false && v.code === 'invalid_download_mirror'"
+printf '%s' '{"download_mirror":"https://ghfast.top"}' |
+	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call settings_save |
+	json_ok "v.ok === true && v.download_mirror === 'https://ghfast.top/' && v.download_mirror_set === true"
+grep -q 'download_mirror=https://ghfast.top/' "$FAKE_UCI_STATE"
+printf '%s' '{"clear_download_mirror":"true"}' |
+	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call settings_save |
+	json_ok "v.ok === true && v.download_mirror_set === false"
+
 # IPv6 listen addresses must produce a bracketed WebUI URL.
 printf '%s' '{"addr":"::1","port":"5244","data_dir":"/var/lib/openlist-rs"}' |
 	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call config_save |

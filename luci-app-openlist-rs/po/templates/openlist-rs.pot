@@ -35,6 +35,9 @@ msgstr ""
 msgid "Clear configured GitHub token"
 msgstr ""
 
+msgid "Clear configured download mirror"
+msgstr ""
+
 msgid "Clear configured download proxy"
 msgstr ""
 
@@ -83,6 +86,9 @@ msgstr ""
 msgid "Disable"
 msgstr ""
 
+msgid "Download mirror"
+msgstr ""
+
 msgid "Download proxy"
 msgstr ""
 
@@ -93,6 +99,9 @@ msgid "Error"
 msgstr ""
 
 msgid "Example: http://127.0.0.1:7890"
+msgstr ""
+
+msgid "Example: https://ghfast.top/"
 msgstr ""
 
 msgid "Failed to save configuration"
@@ -180,6 +189,9 @@ msgid "OpenList-rs is already running."
 msgstr ""
 
 msgid "OpenList-rs is already stopped."
+msgstr ""
+
+msgid "Optional URL prefix for GitHub download acceleration, e.g. https://ghfast.top/ . Release archives are fetched through this prefix while SHA256 checksums always come from GitHub directly."
 msgstr ""
 
 msgid "Optional. The token is never shown after saving."

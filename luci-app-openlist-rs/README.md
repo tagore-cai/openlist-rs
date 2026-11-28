@@ -85,9 +85,13 @@ LuCI 读取 `targets.json` 把 OpenWrt 的 `uname -m` 映射为 release asset：
 - `x86_64` / `amd64` → `openlist-rs-linux-amd64.tar.gz`
 - `aarch64` / `arm64` → `openlist-rs-linux-arm64.tar.gz`
 
-发布包来自 `core_repository`（默认 `tagore-cai/openlist-rs`），版本取 `releases/latest`，也支持在 Core 页面手动填写 tag（只允许字母、数字、`.`、`_`、`-`）。下载 `.tar.gz` 及其 `.sha256` 后先校验摘要，再检查归档只含 `openlist-rs` 普通文件，最后检查 ELF 魔数并原子替换二进制。配置代理或 token 时必须安装 `curl`；否则可用 `uclient-fetch` / `wget` 走直连。
+发布包来自 `core_repository`（默认 `tagore-cai/openlist-rs`），版本取 `releases/latest`，也支持在 Core 页面手动填写 tag（只允许字母、数字、`.`、`_`、`-`）。解析最新版本时先查 GitHub API；API 不可用（限流 / 网络不通）时自动从 `github.com/<repo>/releases/latest` 的重定向提取 tag。
 
-上传安装接受官方 `.tar.gz` 或单个 `openlist-rs` ELF 二进制，适合离线环境。上传路径限制在 `/tmp/openlist-core-upload-*`，后端不回显 token 或代理凭据。安装/移除操作期间持有锁，避免并发操作互相覆盖。
+下载 `.tar.gz` 及其 `.sha256` 后先校验摘要，再检查归档只含 `openlist-rs` 普通文件，最后检查 ELF 魔数并原子替换二进制。配置代理或 token 时必须安装 `curl`；否则可用 `uclient-fetch` / `wget` 走直连。
+
+**下载加速**：Settings 页的 `Download mirror` 可填一个 URL 前缀（如 `https://ghfast.top/`），发布归档会自动拼成 `<镜像前缀>https://github.com/...`。SHA256 校验文件始终从 GitHub 官方下载（仅几十字节），因此镜像即使返回被篡改的二进制也过不了校验。镜像同时用于 tag 解析的重定向 fallback。
+
+上传安装接受官方 `.tar.gz` 或单个 `openlist-rs` ELF 二进制，适合离线环境。上传路径限制在 `/tmp/openlist-core-upload-*`，后端不回显 token、代理或镜像配置。安装/移除操作期间持有锁，避免并发操作互相覆盖。
 
 ## 安全与边界
 
