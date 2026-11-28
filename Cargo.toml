@@ -42,6 +42,9 @@ aes-gcm = "0.10"
 aes = "0.8"
 
 [profile.release]
-opt-level = 2
+opt-level = "z"
 debug = false
 strip = true
+# 体积优化：跨 crate 内联 + 单码元，显著缩小单二进制（构建更慢，发布 CI 可接受）
+lto = "fat"
+codegen-units = 1

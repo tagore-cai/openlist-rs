@@ -5,12 +5,13 @@ mod compat;
 mod config;
 mod drivers;
 mod state;
+mod webdav_server;
 
 use clap::{Parser, Subcommand};
 use state::AppState;
 use std::io::{BufRead, Write};
 use axum::{
-    routing::{delete, get, patch, post},
+    routing::{any, delete, get, patch, post},
     Router,
 };
 
@@ -66,6 +67,9 @@ async fn main() {
         // 夸克/UC TV 扫码登录（添加存储时用）
         .route("/api/quark-tv/qr-begin", post(api::quark_tv_qr_begin))
         .route("/api/quark-tv/qr-poll", post(api::quark_tv_qr_poll))
+        // 天翼云盘扫码登录
+        .route("/api/cloud189/qr-begin", post(api::cloud189_qr_begin))
+        .route("/api/cloud189/qr-poll", post(api::cloud189_qr_poll))
         .route("/api/files", get(api::list_files))
         .route("/api/download", get(api::get_download))
         .route("/api/stream", get(api::stream_file))
@@ -90,6 +94,10 @@ async fn main() {
         .route("/api/fs/put/progress", get(compat::compat_fs_put_progress))
         .route("/d/{*path}", get(compat::compat_down))
         .route("/p/{*path}", get(compat::compat_proxy))
+        // WebDAV 服务端（只读）：PROPFIND 等扩展方法由 handler 内部分派
+        .route("/dav", any(webdav_server::handler))
+        .route("/dav/", any(webdav_server::handler))
+        .route("/dav/{*path}", any(webdav_server::handler))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::auth_guard,

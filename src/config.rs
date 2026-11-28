@@ -64,13 +64,18 @@ pub enum Credential {
         #[serde(default = "default_yun139_type")]
         drive_type: String,
     },
-    /// 天翼云盘（189，账号密码登录）
+    /// 天翼云盘（189，账号密码登录或扫码登录）
     Cloud189 {
         username: String,
         password: String,
-        /// 需要验证码时可手工填充登录后的 cookie（目前实现未使用，保留字段）
+        /// 扫码登录得到的长期凭据（PC 体系 token，对齐 Go 189pc）
         #[serde(default)]
-        cookie: String,
+        access_token: String,
+        #[serde(default)]
+        refresh_token: String,
+        /// 旧版扫码保存的一次性回调地址（已废弃，仅兼容旧配置；下次保存会被 token 取代）
+        #[serde(default)]
+        qr_redirect_url: String,
     },
     /// UC 网盘（与夸克同源接口，域名不同）
     QuarkUC {

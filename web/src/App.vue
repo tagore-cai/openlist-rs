@@ -359,9 +359,15 @@ async function addAccount(form) {
       payload.username = form.username
       payload.password = form.password
     }
-    else if (['123pan', 'thunder', 'cloud189'].includes(d)) {
+    else if (['123pan', 'thunder'].includes(d)) {
       payload.username = form.username
       payload.password = form.password
+    }
+    else if (d === 'cloud189') {
+      payload.username = form.username
+      payload.password = form.password
+      payload.access_token = form.access_token || ''
+      payload.refresh_token = form.refresh_token || ''
     } else if (['aliyundrive_open', 'baidu_netdisk'].includes(d)) payload.refresh_token = form.refresh_token
     else if (d === 'pan139') payload.authorization = form.authorization
     else if (d === 'local') payload.root_path = form.root_path
@@ -585,9 +591,15 @@ async function editAccount(form) {
       payload.username = form.username
       payload.password = form.password
     }
-    else if (['123pan', 'thunder', 'cloud189'].includes(d)) {
+    else if (['123pan', 'thunder'].includes(d)) {
       payload.username = form.username
       payload.password = form.password
+    }
+    else if (d === 'cloud189') {
+      payload.username = form.username
+      payload.password = form.password
+      payload.access_token = form.access_token || ''
+      payload.refresh_token = form.refresh_token || ''
     } else if (['aliyundrive_open', 'baidu_netdisk'].includes(d)) payload.refresh_token = form.refresh_token
     else if (d === 'pan139') payload.authorization = form.authorization
     else if (d === 'local') payload.root_path = form.root_path
