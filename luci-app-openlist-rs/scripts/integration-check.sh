@@ -64,16 +64,16 @@ tar_has_member "$IPK" data.tar.gz
 tar_nested_has_member "$IPK" control.tar.gz postinst
 tar_nested_has_member "$IPK" control.tar.gz postrm
 tar_nested_has_member "$IPK" data.tar.gz etc/init.d/openlist-rs
-tar_nested_has_member "$IPK" data.tar.gz etc/config/openlist
-tar_nested_has_member "$IPK" data.tar.gz usr/libexec/rpcd/luci.openlist
+tar_nested_has_member "$IPK" data.tar.gz etc/config/openlist-rs
+tar_nested_has_member "$IPK" data.tar.gz usr/libexec/rpcd/luci.openlistrs
 tar_nested_has_member "$IPK" data.tar.gz usr/share/luci/menu.d/luci-app-openlist-rs.json
 tar_nested_has_member "$IPK" data.tar.gz usr/share/rpcd/acl.d/luci-app-openlist-rs.json
 tar_nested_has_member "$IPK" data.tar.gz usr/share/openlist-rs/targets.json
-tar_nested_has_member "$IPK" data.tar.gz www/luci-static/resources/view/openlist/overview.js
+tar_nested_has_member "$IPK" data.tar.gz www/luci-static/resources/view/openlist-rs/overview.js
 
 tar_has_member "$I18N_IPK" control.tar.gz
 tar_has_member "$I18N_IPK" data.tar.gz
-tar_nested_has_member "$I18N_IPK" data.tar.gz usr/lib/lua/luci/i18n/openlist.zh-cn.lmo
+tar_nested_has_member "$I18N_IPK" data.tar.gz usr/lib/lua/luci/i18n/openlist-rs.zh-cn.lmo
 
 tar_has_member "$APK" .PKGINFO
 tar_member_contains "$APK" .PKGINFO '^arch = noarch$'
@@ -81,8 +81,8 @@ tar_member_contains "$APK" .PKGINFO '^datahash = [0-9a-f][0-9a-f]*$'
 apk_data_has_checksum "$APK"
 tar_has_member "$APK" etc/config
 tar_has_member "$APK" usr/share/luci/menu.d
-tar_has_member "$APK" www/luci-static/resources/view/openlist
-tar_has_member "$APK" usr/libexec/rpcd/luci.openlist
+tar_has_member "$APK" www/luci-static/resources/view/openlist-rs
+tar_has_member "$APK" usr/libexec/rpcd/luci.openlistrs
 tar_has_member "$APK" etc/init.d/openlist-rs
 tar_has_member "$APK" .post-install
 tar_has_member "$APK" .post-upgrade
@@ -91,7 +91,7 @@ tar_has_member "$APK" .post-deinstall
 tar_has_member "$I18N_APK" .PKGINFO
 tar_member_contains "$I18N_APK" .PKGINFO '^arch = noarch$'
 apk_data_has_checksum "$I18N_APK"
-tar_has_member "$I18N_APK" usr/lib/lua/luci/i18n/openlist.zh-cn.lmo
+tar_has_member "$I18N_APK" usr/lib/lua/luci/i18n/openlist-rs.zh-cn.lmo
 
 test -s "$DIST_DIR/sha256sums.txt"
 

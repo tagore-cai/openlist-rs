@@ -4,7 +4,7 @@
 'require poll';
 
 var callLogsRecent = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'logs_recent',
 	params: [ 'limit' ],
 	expect: {}

@@ -79,11 +79,11 @@ tar_has_member "$OUT_DIR/${PKG_BASE}.ipk" data.tar.gz
 tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" control.tar.gz postinst
 tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" control.tar.gz postrm
 tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" data.tar.gz etc/init.d/openlist-rs
-tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" data.tar.gz etc/config/openlist
-tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" data.tar.gz usr/libexec/rpcd/luci.openlist
+tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" data.tar.gz etc/config/openlist-rs
+tar_nested_has_member "$OUT_DIR/${PKG_BASE}.ipk" data.tar.gz usr/libexec/rpcd/luci.openlistrs
 tar_has_member "$OUT_DIR/${I18N_BASE}.ipk" control.tar.gz
 tar_has_member "$OUT_DIR/${I18N_BASE}.ipk" data.tar.gz
-tar_nested_has_member "$OUT_DIR/${I18N_BASE}.ipk" data.tar.gz usr/lib/lua/luci/i18n/openlist.zh-cn.lmo
+tar_nested_has_member "$OUT_DIR/${I18N_BASE}.ipk" data.tar.gz usr/lib/lua/luci/i18n/openlist-rs.zh-cn.lmo
 
 tar_has_member "$OUT_DIR/${PKG_BASE}.apk" .PKGINFO
 tar_member_contains "$OUT_DIR/${PKG_BASE}.apk" .PKGINFO '^arch = noarch$'
@@ -91,8 +91,8 @@ tar_member_contains "$OUT_DIR/${PKG_BASE}.apk" .PKGINFO '^datahash = [0-9a-f][0-
 apk_data_has_checksum "$OUT_DIR/${PKG_BASE}.apk"
 tar_has_member "$OUT_DIR/${PKG_BASE}.apk" etc/config
 tar_has_member "$OUT_DIR/${PKG_BASE}.apk" usr/share/luci/menu.d
-tar_has_member "$OUT_DIR/${PKG_BASE}.apk" www/luci-static/resources/view/openlist
-tar_has_member "$OUT_DIR/${PKG_BASE}.apk" usr/libexec/rpcd/luci.openlist
+tar_has_member "$OUT_DIR/${PKG_BASE}.apk" www/luci-static/resources/view/openlist-rs
+tar_has_member "$OUT_DIR/${PKG_BASE}.apk" usr/libexec/rpcd/luci.openlistrs
 tar_has_member "$OUT_DIR/${PKG_BASE}.apk" etc/init.d/openlist-rs
 tar_has_member "$OUT_DIR/${PKG_BASE}.apk" .post-install
 tar_has_member "$OUT_DIR/${PKG_BASE}.apk" .post-upgrade
@@ -100,7 +100,7 @@ tar_has_member "$OUT_DIR/${PKG_BASE}.apk" .post-deinstall
 tar_has_member "$OUT_DIR/${I18N_BASE}.apk" .PKGINFO
 tar_member_contains "$OUT_DIR/${I18N_BASE}.apk" .PKGINFO '^arch = noarch$'
 apk_data_has_checksum "$OUT_DIR/${I18N_BASE}.apk"
-tar_has_member "$OUT_DIR/${I18N_BASE}.apk" usr/lib/lua/luci/i18n/openlist.zh-cn.lmo
+tar_has_member "$OUT_DIR/${I18N_BASE}.apk" usr/lib/lua/luci/i18n/openlist-rs.zh-cn.lmo
 
 (cd "$OUT_DIR" && sha256sum -c sha256sums.txt)
 

@@ -2,7 +2,7 @@
 
 set -eu
 
-UCI_PACKAGE="openlist"
+UCI_PACKAGE="openlist-rs"
 UCI_SECTION="main"
 BIN_PATH="${OPENLIST_BIN_PATH:-/usr/bin/openlist-rs}"
 TARGETS_FILE="${OPENLIST_TARGETS_FILE:-/usr/share/openlist-rs/targets.json}"
@@ -1221,7 +1221,7 @@ case "${1:-}" in
 		esac
 		;;
 	*)
-		printf '{"ok":false,"error":"usage: luci.openlist list|call <method>"}\n'
+		printf '{"ok":false,"error":"usage: luci.openlistrs list|call <method>"}\n'
 		exit 1
 		;;
 esac

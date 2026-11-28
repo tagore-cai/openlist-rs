@@ -16,7 +16,7 @@
 
 ## Boundaries
 
-- 前端页面必须通过 ubus `luci.openlist` 调用 rpcd，不得在 LuCI JavaScript 中执行 shell 操作。
+- 前端页面必须通过 ubus `luci.openlistrs` 调用 rpcd，不得在 LuCI JavaScript 中执行 shell 操作。
 - 下载的核心二进制必须校验 SHA256；归档内容必须只含 `openlist-rs` 普通文件。
 - GitHub token、下载代理等敏感值不得回显到 UI、日志或 RPC 错误中。
 - 配置写入前必须校验地址、端口和数据目录；数据目录删除前必须做路径安全检查。
@@ -24,13 +24,13 @@
 
 ## Key Paths
 
-- `htdocs/luci-static/resources/view/openlist/`：LuCI JavaScript 页面。
-- `root/usr/libexec/rpcd/luci.openlist`：rpcd shell 后端。
+- `htdocs/luci-static/resources/view/openlist-rs/`：LuCI JavaScript 页面。
+- `root/usr/libexec/rpcd/luci.openlistrs`：rpcd shell 后端。
 - `root/usr/share/luci/menu.d/luci-app-openlist-rs.json`：菜单。
 - `root/usr/share/rpcd/acl.d/luci-app-openlist-rs.json`：ACL。
-- `root/etc/config/openlist`：UCI 默认配置。
+- `root/etc/config/openlist-rs`：UCI 默认配置。
 - `root/etc/init.d/openlist-rs`：procd 服务脚本。
-- `po/zh_Hans/openlist.po`：简体中文翻译。
+- `po/zh_Hans/openlist-rs.po`：简体中文翻译。
 - `scripts/build-luci-package.sh`：本地打包入口。
 - `scripts/check.sh`、`scripts/integration-check.sh`、`scripts/release-check.sh`：本地校验入口。
 - 根目录 `.github/workflows/ci.yml` 的 `luci` job 与 `.github/workflows/luci-release.yml`：唯一的 CI 与发布入口，LuCI 插件目录内不放 workflow。

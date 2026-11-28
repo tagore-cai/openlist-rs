@@ -4,13 +4,13 @@
 'require ui';
 
 var callConfigRead = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'config_read',
 	expect: {}
 });
 
 var callConfigSave = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'config_save',
 	params: [ 'addr', 'port', 'data_dir', 'restart' ],
 	expect: {}

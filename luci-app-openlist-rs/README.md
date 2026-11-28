@@ -17,13 +17,17 @@ OpenList-rs 的 OpenWrt / LuCI 管理插件。安装后在 LuCI 出现 `Services
 | 项目 | 路径 |
 |---|---|
 | 二进制 | `/usr/bin/openlist-rs` |
-| UCI 配置 | `/etc/config/openlist` |
+| UCI 配置 | `/etc/config/openlist-rs` |
 | 数据目录 | `/var/lib/openlist-rs`（含 `openlist.redb` + `openlist.key`） |
 | 服务脚本 | `/etc/init.d/openlist-rs` |
-| rpcd 后端 | `/usr/libexec/rpcd/luci.openlist` |
+| rpcd 后端 | `/usr/libexec/rpcd/luci.openlistrs` |
 | 架构映射 | `/usr/share/openlist-rs/targets.json` |
+| LuCI 页面 | `/www/luci-static/resources/view/openlist-rs/` |
+| 菜单 | `Services -> OpenList-rs` |
 
 WebUI 已由 `rust-embed` 编译进二进制，无需单独部署静态文件。
+
+**与官方 OpenList 包共存**：本插件刻意使用 `openlist-rs` 命名空间（UCI 配置、ubus 对象 `luci.openlistrs`、view 目录、菜单节点），不会占用 `openlist` 包的 `/etc/config/openlist` 或 `luci-app-openlist` 的 `view/openlist/`。两者可以同时安装；如果设备上已装官方包，本插件不会触发 apk 的 `trying to overwrite ... owned by` 冲突。
 
 ## 构建与安装
 
@@ -87,7 +91,7 @@ LuCI 读取 `targets.json` 把 OpenWrt 的 `uname -m` 映射为 release asset：
 
 ## 安全与边界
 
-- 前端只通过 ubus `luci.openlist` 调用 rpcd，不在 JavaScript 中执行 shell 命令。
+- 前端只通过 ubus `luci.openlistrs` 调用 rpcd，不在 JavaScript 中执行 shell 命令。
 - rpcd 校验监听地址、端口（1-65535）和数据目录；数据目录只允许 `/var/lib`、`/mnt`、`/overlay`、`/srv`、`/opt` 下的绝对路径，拒绝父路径引用。
 - 服务操作会写一条 tag 为 `luci-app-openlist-rs` 的审计日志，无论成功或失败。
 - 插件不提供版本升级入口：Core 页面只负责首次安装、上传安装、修复重装和移除。需要换版本时在 Core 页面填写目标 tag 重新安装，或用上传安装替换二进制。

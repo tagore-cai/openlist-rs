@@ -4,13 +4,13 @@
 'require ui';
 
 var callSettingsRead = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'settings_read',
 	expect: {}
 });
 
 var callSettingsSave = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'settings_save',
 	params: [
 		'core_repository',

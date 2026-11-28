@@ -5,39 +5,39 @@
 'require poll';
 
 var callStatus = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'status',
 	expect: {}
 });
 
 var callCoreInstall = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'core_install',
 	params: [ 'tag' ],
 	expect: {}
 });
 
 var callCoreReinstall = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'core_reinstall',
 	expect: {}
 });
 
 var callCoreUploadInstall = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'core_upload_install',
 	params: [ 'path' ],
 	expect: {}
 });
 
 var callCoreProgress = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'core_progress',
 	expect: {}
 });
 
 var callCoreRemove = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'core_remove',
 	params: [ 'remove_data_dir' ],
 	expect: {}

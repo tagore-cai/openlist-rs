@@ -111,8 +111,8 @@ write_rpcd_restart_script() {
 [ -n "${IPKG_INSTROOT:-}" ] && exit 0
 rm -f /tmp/luci-indexcache* 2>/dev/null || true
 rm -rf /tmp/luci-modulecache/* 2>/dev/null || true
-if [ -d /www/luci-static/resources/view/openlist ]; then
-	find /www/luci-static/resources/view/openlist -type f -name '*.js' -exec touch {} + 2>/dev/null || true
+if [ -d /www/luci-static/resources/view/openlist-rs ]; then
+	find /www/luci-static/resources/view/openlist-rs -type f -name '*.js' -exec touch {} + 2>/dev/null || true
 fi
 if [ -x /etc/init.d/rpcd ]; then
 	/etc/init.d/rpcd restart >/dev/null 2>&1 || true
@@ -169,7 +169,7 @@ if [ -d root ]; then
 	cp -R root/. "$DATA_DIR/"
 fi
 
-chmod 755 "$DATA_DIR/usr/libexec/rpcd/luci.openlist"
+chmod 755 "$DATA_DIR/usr/libexec/rpcd/luci.openlistrs"
 if [ -f "$DATA_DIR/etc/init.d/openlist-rs" ]; then
 	chmod 755 "$DATA_DIR/etc/init.d/openlist-rs"
 fi
@@ -207,7 +207,7 @@ create_apk "$OUT_DIR/${PKG_FILE_BASE}.apk" "$APK_CONTROL_DIR" "$DATA_DIR"
 printf 'Wrote %s\n' "$OUT_DIR/${PKG_FILE_BASE}.ipk"
 printf 'Wrote %s\n' "$OUT_DIR/${PKG_FILE_BASE}.apk"
 
-if [ -f po/zh_Hans/openlist.po ]; then
+if [ -f po/zh_Hans/openlist-rs.po ]; then
 	mkdir -p "$I18N_CONTROL_DIR" "$I18N_APK_CONTROL_DIR" "$I18N_DATA_DIR/usr/lib/lua/luci/i18n" "$I18N_DATA_DIR/etc/uci-defaults"
 
 	cat > "$I18N_CONTROL_DIR/control" <<-EOF
@@ -229,7 +229,7 @@ if [ -f po/zh_Hans/openlist.po ]; then
 	chmod 755 "$I18N_DATA_DIR/etc/uci-defaults/$I18N_PKG_NAME"
 	write_i18n_postinst_script "$I18N_CONTROL_DIR/postinst"
 
-	node scripts/po2lmo.mjs po/zh_Hans/openlist.po "$I18N_DATA_DIR/usr/lib/lua/luci/i18n/openlist.zh-cn.lmo"
+	node scripts/po2lmo.mjs po/zh_Hans/openlist-rs.po "$I18N_DATA_DIR/usr/lib/lua/luci/i18n/openlist-rs.zh-cn.lmo"
 
 	tar_create_gz "$TMP_DIR/control.tar.gz" -C "$I18N_CONTROL_DIR" .
 	tar_create_gz "$TMP_DIR/data.tar.gz" -C "$I18N_DATA_DIR" .

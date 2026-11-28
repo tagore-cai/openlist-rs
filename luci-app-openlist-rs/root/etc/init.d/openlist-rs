@@ -10,7 +10,7 @@ DEFAULT_PORT="5244"
 DEFAULT_DATA_DIR="/var/lib/openlist-rs"
 
 load_openlist_settings() {
-	config_load openlist
+	config_load openlist-rs
 	config_get LISTEN_ADDR main addr "$DEFAULT_ADDR"
 	config_get LISTEN_PORT main port "$DEFAULT_PORT"
 	config_get DATA_DIR main data_dir "$DEFAULT_DATA_DIR"

@@ -3,7 +3,7 @@
 		"description": "Grant access to the OpenList-rs LuCI app",
 		"read": {
 			"ubus": {
-				"luci.openlist": [
+				"luci.openlistrs": [
 					"status",
 					"core_progress",
 					"config_read",
@@ -18,7 +18,7 @@
 				"/tmp/openlist-core-upload-*": [ "write" ]
 			},
 			"ubus": {
-				"luci.openlist": [
+				"luci.openlistrs": [
 					"core_install",
 					"core_reinstall",
 					"core_upload_install",

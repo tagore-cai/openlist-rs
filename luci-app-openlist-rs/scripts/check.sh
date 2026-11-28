@@ -2,8 +2,8 @@
 
 set -eu
 
-VIEWS='htdocs/luci-static/resources/view/openlist'
-RPC="$PWD/root/usr/libexec/rpcd/luci.openlist"
+VIEWS='htdocs/luci-static/resources/view/openlist-rs'
+RPC="$PWD/root/usr/libexec/rpcd/luci.openlistrs"
 TARGETS="$PWD/root/usr/share/openlist-rs/targets.json"
 
 node -e "for (const f of ['overview','core','config','logs','settings']) new Function(require('fs').readFileSync('$VIEWS/' + f + '.js','utf8'));"
@@ -11,7 +11,7 @@ node -e "for (const f of ['root/usr/share/luci/menu.d/luci-app-openlist-rs.json'
 
 node <<'NODE'
 const fs = require('fs');
-const viewDir = 'htdocs/luci-static/resources/view/openlist';
+const viewDir = 'htdocs/luci-static/resources/view/openlist-rs';
 const required = new Set();
 for (const name of ['overview', 'core', 'config', 'logs', 'settings']) {
 	const source = fs.readFileSync(`${viewDir}/${name}.js`, 'utf8');
@@ -49,8 +49,8 @@ function poIds(file) {
 	return ids;
 }
 
-const pot = poIds('po/templates/openlist.pot');
-const zh = poIds('po/zh_Hans/openlist.po');
+const pot = poIds('po/templates/openlist-rs.pot');
+const zh = poIds('po/zh_Hans/openlist-rs.po');
 const failures = [];
 for (const [label, ids] of [['POT', pot], ['zh_Hans PO', zh]]) {
 	for (const id of [...required].sort()) {
@@ -72,25 +72,25 @@ for script in scripts/po2lmo.mjs scripts/strip-tar-eof.mjs scripts/write-apk-dat
 	node --check "$script"
 done
 
-LMO="$(mktemp "${TMPDIR:-/tmp}/openlist.zh-cn.XXXXXX.lmo")"
-node scripts/po2lmo.mjs po/zh_Hans/openlist.po "$LMO"
+LMO="$(mktemp "${TMPDIR:-/tmp}/openlist-rs.zh-cn.XXXXXX.lmo")"
+node scripts/po2lmo.mjs po/zh_Hans/openlist-rs.po "$LMO"
 test -s "$LMO"
 rm -f "$LMO"
 if command -v msgfmt >/dev/null 2>&1; then
-	msgfmt --check po/zh_Hans/openlist.po -o /dev/null
+	msgfmt --check po/zh_Hans/openlist-rs.po -o /dev/null
 fi
 
-for script in root/usr/libexec/rpcd/luci.openlist root/etc/init.d/openlist-rs scripts/build-luci-package.sh scripts/integration-check.sh scripts/release-check.sh scripts/check.sh; do
+for script in root/usr/libexec/rpcd/luci.openlistrs root/etc/init.d/openlist-rs scripts/build-luci-package.sh scripts/integration-check.sh scripts/release-check.sh scripts/check.sh; do
 	sh -n "$script"
 done
 
 node <<'NODE'
 const { execFileSync } = require('child_process');
-const rpc = 'root/usr/libexec/rpcd/luci.openlist';
+const rpc = 'root/usr/libexec/rpcd/luci.openlistrs';
 const list = JSON.parse(execFileSync(rpc, ['list'], { encoding: 'utf8' }));
 const acl = JSON.parse(require('fs').readFileSync('root/usr/share/rpcd/acl.d/luci-app-openlist-rs.json', 'utf8'))['luci-app-openlist-rs'];
-const read = acl.read.ubus['luci.openlist'];
-const write = acl.write.ubus['luci.openlist'];
+const read = acl.read.ubus['luci.openlistrs'];
+const write = acl.write.ubus['luci.openlistrs'];
 const failures = [];
 for (const method of [...read, ...write]) {
 	if (!(method in list))
@@ -195,8 +195,8 @@ chmod 755 "$FAKE_UCI_DIR/uci"
 printf '%s' '{"addr":"127.0.0.1","port":"8080","data_dir":"/var/lib/openlist-rs"}' |
 	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call config_save |
 	json_ok "v.ok === true && v.restart === 'not_requested'"
-grep -q 'openlist.main.addr=127.0.0.1' "$FAKE_UCI_STATE"
-grep -q 'openlist.main.port=8080' "$FAKE_UCI_STATE"
+grep -q 'openlist-rs.main.addr=127.0.0.1' "$FAKE_UCI_STATE"
+grep -q 'openlist-rs.main.port=8080' "$FAKE_UCI_STATE"
 printf '%s' '{"core_repository":"tagore-cai/openlist-rs","download_proxy":"http://user:pass@example.invalid:8080","github_token":"github-secret-token"}' |
 	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call settings_save |
 	json_ok "v.ok === true && v.github_token === '' && v.download_proxy_set === true && v.github_token_set === true && JSON.stringify(v).indexOf('github-secret-token') === -1"

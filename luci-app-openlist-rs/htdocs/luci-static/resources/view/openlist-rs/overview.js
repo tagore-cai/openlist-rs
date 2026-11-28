@@ -5,17 +5,17 @@
 'require poll';
 
 var callStatus = rpc.declare({
-	object: 'luci.openlist',
+	object: 'luci.openlistrs',
 	method: 'status',
 	expect: {}
 });
 
 var serviceCalls = {
-	start: rpc.declare({ object: 'luci.openlist', method: 'service_start', expect: {} }),
-	stop: rpc.declare({ object: 'luci.openlist', method: 'service_stop', expect: {} }),
-	restart: rpc.declare({ object: 'luci.openlist', method: 'service_restart', expect: {} }),
-	enable: rpc.declare({ object: 'luci.openlist', method: 'service_enable', expect: {} }),
-	disable: rpc.declare({ object: 'luci.openlist', method: 'service_disable', expect: {} })
+	start: rpc.declare({ object: 'luci.openlistrs', method: 'service_start', expect: {} }),
+	stop: rpc.declare({ object: 'luci.openlistrs', method: 'service_stop', expect: {} }),
+	restart: rpc.declare({ object: 'luci.openlistrs', method: 'service_restart', expect: {} }),
+	enable: rpc.declare({ object: 'luci.openlistrs', method: 'service_enable', expect: {} }),
+	disable: rpc.declare({ object: 'luci.openlistrs', method: 'service_disable', expect: {} })
 };
 
 var statusState = {};
@@ -246,7 +246,7 @@ function serviceActionButtons(status) {
 			disabledActionButton(_('Enable'), hint, 'openlist-service-enable'),
 			E('a', {
 				'class': 'btn cbi-button cbi-button-action',
-				'href': L.url('admin/services/openlist/core')
+				'href': L.url('admin/services/openlist-rs/core')
 			}, _('Install Core'))
 		];
 	}
