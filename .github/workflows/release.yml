@@ -1,6 +1,9 @@
 name: release
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       version:
@@ -48,6 +51,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
       # 1. 前端工具链（构建由 justfile 统一编排）
       - uses: actions/setup-node@v7
         with:
@@ -57,7 +71,7 @@ jobs:
       - name: Inject version into Cargo.toml
         shell: bash
         run: |
-          VERSION="${{ github.event.inputs.version }}"
+          VERSION="${{ steps.version.outputs.value }}"
           VERSION="${VERSION#v}"
           sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
           rm -f Cargo.toml.bak
@@ -137,18 +151,20 @@ jobs:
 
       - name: Upload release assets (Unix)
         if: runner.os != 'Windows'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.version }}
-          name: openlist-rs ${{ github.event.inputs.version }}
+          tag_name: ${{ steps.version.outputs.value }}
+          name: openlist-rs ${{ steps.version.outputs.value }}
           files: |
             ${{ matrix.artifact }}.tar.gz
+            ${{ matrix.artifact }}.tar.gz.sha256
 
       - name: Upload release assets (Windows)
         if: runner.os == 'Windows'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.version }}
-          name: openlist-rs ${{ github.event.inputs.version }}
+          tag_name: ${{ steps.version.outputs.value }}
+          name: openlist-rs ${{ steps.version.outputs.value }}
           files: |
             ${{ matrix.artifact }}.zip
+            ${{ matrix.artifact }}.zip.sha256
