@@ -79,3 +79,33 @@ jobs:
 
       - name: cargo test
         run: just test --locked
+
+  # LuCI 插件：静态检查 + ipk/apk 打包集成检查（不依赖前端与 Rust 构建）
+  luci:
+    name: luci checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: luci-app-openlist-rs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: LuCI static checks
+        run: scripts/check.sh
+
+      - name: Build LuCI packages
+        run: scripts/build-luci-package.sh 0.1.0 dist
+
+      - name: LuCI integration checks
+        run: scripts/integration-check.sh
+
+      - name: Upload LuCI packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-openlist-rs-packages
+          path: luci-app-openlist-rs/dist/*
+          retention-days: 7

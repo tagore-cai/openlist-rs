@@ -1,0 +1,53 @@
+name: luci release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: LuCI 包版本，例如 v0.1.0
+        required: true
+        default: v0.1.0
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish LuCI packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: luci-app-openlist-rs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run release checks and build packages
+        run: scripts/release-check.sh "${{ steps.version.outputs.value }}" dist
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.value }}
+          files: |
+            luci-app-openlist-rs/dist/*.ipk
+            luci-app-openlist-rs/dist/*.apk
+            luci-app-openlist-rs/dist/sha256sums.txt
+          generate_release_notes: true
