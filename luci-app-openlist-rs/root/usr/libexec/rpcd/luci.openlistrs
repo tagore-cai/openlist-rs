@@ -736,12 +736,34 @@ extract_binary() {
 install_binary_from_dir() {
 	SRC_DIR="$1"
 	if ! looks_like_elf "$SRC_DIR/openlist-rs"; then
+		progress_log "error" "install step: binary is not a valid ELF file"
 		return 1
 	fi
-	stop_service_if_running || return 1
-	cp "$SRC_DIR/openlist-rs" "$SRC_DIR/openlist-rs.install" || return 1
-	chmod 755 "$SRC_DIR/openlist-rs.install" || return 1
-	mv "$SRC_DIR/openlist-rs.install" "$BIN_PATH" || return 1
+	if ! stop_service_if_running; then
+		progress_log "error" "install step: could not stop the running service"
+		return 1
+	fi
+	if ! cp "$SRC_DIR/openlist-rs" "$SRC_DIR/openlist-rs.install"; then
+		progress_log "error" "install step: copy to staging file failed in $SRC_DIR"
+		return 1
+	fi
+	if ! chmod 755 "$SRC_DIR/openlist-rs.install"; then
+		progress_log "error" "install step: chmod staging file failed"
+		return 1
+	fi
+	# mv across filesystems (/tmp -> /usr) can fail; fall back to cp+rm.
+	if ! mv "$SRC_DIR/openlist-rs.install" "$BIN_PATH" 2>/dev/null; then
+		progress_log "info" "install step: mv failed, retrying with cp to $BIN_PATH"
+		if ! cp "$SRC_DIR/openlist-rs.install" "$BIN_PATH"; then
+			progress_log "error" "install step: copy to $BIN_PATH failed (check disk space and /usr writability)"
+			return 1
+		fi
+		if ! chmod 755 "$BIN_PATH"; then
+			progress_log "error" "install step: chmod $BIN_PATH failed"
+			return 1
+		fi
+		rm -f "$SRC_DIR/openlist-rs.install" 2>/dev/null || true
+	fi
 	return 0
 }
 

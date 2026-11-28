@@ -136,6 +136,7 @@ function refreshProgress() {
 function startProgress() {
 	if (progressTimer !== null)
 		return;
+	// Clear the previous run's log when a new operation begins.
 	setProgress(_('Starting core operation...'), true);
 	progressTimer = window.setInterval(refreshProgress, 1000);
 	refreshProgress();
@@ -146,8 +147,10 @@ function stopProgress() {
 		window.clearInterval(progressTimer);
 		progressTimer = null;
 	}
+	// Keep the final log visible; it is cleared at the start of the next operation.
+	// Only reset the busy flag, do not touch the text.
 	refreshProgress().then(function() {
-		setProgress(null, false);
+		busy = false;
 	});
 }
 
@@ -168,9 +171,10 @@ function runCoreAction(label, call, seconds) {
 
 	return callWithRpcTimeout(call, seconds || 300).then(function(result) {
 		ui.hideModal();
+		var failed = !result || result.ok === false;
 		stopProgress();
 		return refreshStatus().then(function() {
-			if (!result || result.ok === false)
+			if (failed)
 				ui.addNotification(null, E('p', {}, resultMessage(result, _('Core operation failed'))), 'danger');
 			else
 				ui.addNotification(null, E('p', {}, resultMessage(result, _('Core operation completed.'))), 'info');
