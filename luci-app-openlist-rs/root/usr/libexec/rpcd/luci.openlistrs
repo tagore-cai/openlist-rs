@@ -710,9 +710,17 @@ valid_release_tag() {
 
 looks_like_elf() {
 	[ -f "$1" ] && [ -s "$1" ] || return 1
-	# BusyBox od does not consistently support -N; use dd for the magic bytes.
-	MAGIC="$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n')"
-	[ "$MAGIC" = "7f454c46" ]
+	# BusyBox od output varies (case, spacing, optional address column).
+	# Normalize to lowercase hex digits only and compare against the ELF magic.
+	MAGIC="$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \t\r\n' | tr 'A-F' 'a-f')"
+	# Some od variants emit an address prefix (e.g. 00000007f454c46);
+	# keep only the final 8 hex digits.
+	MAGIC="$(printf '%s' "$MAGIC" | awk '{ print substr($0, length($0) - 7) }')"
+	[ "$MAGIC" = "7f454c46" ] || {
+		progress_log "error" "ELF magic mismatch: got [${MAGIC:-empty}]"
+		return 1
+	}
+	return 0
 }
 
 core_error() {
