@@ -21,10 +21,10 @@ jobs:
             target: aarch64-unknown-linux-musl
             artifact: openlist-rs-linux-arm64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # 1. 前端工具链（构建由 justfile 统一编排）
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: extractions/setup-just@v4

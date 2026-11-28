@@ -12,10 +12,10 @@ jobs:
     name: build (windows-x64)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # 1. 前端工具链（构建由 justfile 统一编排）
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: extractions/setup-just@v4
@@ -45,7 +45,7 @@ jobs:
           "$h  openlist-rs-windows-x64.zip" | Out-File -Encoding ascii "openlist-rs-windows-x64.zip.sha256"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: openlist-rs-windows-x64
           path: |
