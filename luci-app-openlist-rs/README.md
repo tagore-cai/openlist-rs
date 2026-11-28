@@ -52,9 +52,25 @@ scripts/build-luci-package.sh 0.1.0 dist
 ```
 opkg install ./luci-app-openlist-rs_0.1.0-r1_all.ipk
 opkg install ./luci-i18n-openlist-rs-zh-cn_0.1.0-r1_all.ipk
-# apk 系统：
-apk add --allow-untrusted --no-network ./luci-app-openlist-rs_0.1.0-r1_all.apk
 ```
+
+apk 系统（OpenWrt 24.10+ / 25.x）需要用 `--allow-untrusted` 安装本地第三方包：
+
+```
+apk add --allow-untrusted --no-network ./luci-app-openlist-rs_0.1.0-r1_all.apk
+apk add --allow-untrusted --no-network ./luci-i18n-openlist-rs-zh-cn_0.1.0-r1_all.apk
+```
+
+**关于 LuCI 网页上传 apk 报 `ERROR: /tmp/upload.apk: UNTRUSTED signature`**：这是 apk 的签名策略，不是安装包损坏。LuCI 的 Software 页面上传时执行的是 `apk add /tmp/upload.apk`，没有带信任参数，因此第三方包会被拒绝。两种解决办法：
+
+1. **保留报错窗口**，复制里面的命令到 SSH，补上参数后执行：
+   ```
+   apk add --allow-untrusted /tmp/upload.apk
+   ```
+   文件仍在 `/tmp/upload.apk`，无需重新上传。
+2. 直接 SSH 上传包后用上面的 `apk add --allow-untrusted` 命令安装。
+
+opkg 系统（`ipk` 包）没有这个限制。
 
 若菜单未出现，执行 `/etc/init.d/rpcd restart`。
 
