@@ -1,4 +1,4 @@
-use crate::api::{proxy_stream, sort_entries};
+use crate::api::{proxy_stream, sort_entries, stream_segments};
 use crate::config::{Account, Entry};
 use crate::drivers::PutInput;
 use crate::state::AppState;
@@ -427,7 +427,7 @@ async fn compat_file(
 
     if server_proxy {
         // 服务器代理模式：流式中转
-        match proxy_stream(&driver, &entry, &headers, disp).await {
+        match proxy_stream(&driver, &entry, &headers, disp, stream_segments(&st)).await {
             Ok(r) => r,
             Err((s, m)) => (s, m).into_response(),
         }
@@ -436,7 +436,7 @@ async fn compat_file(
         match driver.download(&entry).await {
             Ok(info) if info.proxy => {
                 // 驱动要求代理（直链与请求 UA 绑定，浏览器无法直接访问）
-                match proxy_stream(&driver, &entry, &headers, disp).await {
+                match proxy_stream(&driver, &entry, &headers, disp, stream_segments(&st)).await {
                     Ok(r) => r,
                     Err((s, m)) => (s, m).into_response(),
                 }

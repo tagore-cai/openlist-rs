@@ -6,7 +6,7 @@
 //! - 下载直接复用 `api::proxy_stream`：保留 Range、重定向与本地/协议驱动的流式中转
 //! - 不引入 XML / 时间库：手写 207 multistatus XML 与 RFC 9110 IMF-fixdate
 
-use crate::api::proxy_stream;
+use crate::api::{proxy_stream, stream_segments};
 use crate::compat::{normalize_path, path_encode, percent_decode};
 use crate::config::Entry;
 use crate::state::AppState;
@@ -276,7 +276,7 @@ async fn get_file(st: &AppState, vpath: &str, headers: &HeaderMap, head_only: bo
         Ok(d) => d,
         Err(e) => return bad_gateway(e),
     };
-    match proxy_stream(&driver, &entry, headers, "inline").await {
+    match proxy_stream(&driver, &entry, headers, "inline", stream_segments(st)).await {
         Ok(resp) if head_only => {
             let (parts, _) = resp.into_parts();
             Response::from_parts(parts, Body::empty())

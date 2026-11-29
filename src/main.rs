@@ -73,6 +73,10 @@ async fn main() {
         .route("/api/files", get(api::list_files))
         .route("/api/download", get(api::get_download))
         .route("/api/stream", get(api::stream_file))
+        .route(
+            "/api/stream/settings",
+            get(api::get_stream_settings).post(api::update_stream_settings),
+        )
         .route("/api/login", post(auth::login))
         .route("/api/logout", post(auth::logout))
         .route("/api/auth/status", get(auth::auth_status))
