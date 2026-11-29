@@ -1,7 +1,9 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-openlist-rs
-PKG_VERSION:=0.1.0
+# 版本单一来源：与 scripts/build-luci-package.sh / release-check.sh 共用 version 文件。
+# 与二进制 core 版本解耦（core 通过 GitHub Releases latest 下载）。
+PKG_VERSION:=$(shell cat $(CURDIR)/version 2>/dev/null || echo 0.1.0)
 PKG_RELEASE:=1
 
 PKG_LICENSE:=GPL-3.0-or-later

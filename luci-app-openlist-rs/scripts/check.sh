@@ -133,19 +133,19 @@ printf '%s' '{"tag":"../evil"}' | "$RPC" call core_install | json_ok "v.ok === f
 	test "$(input_bool restart '{"restart":false,"addr":"127.0.0.1"}')" = "0"
 )
 
-# ELF magic check must accept a real magic prefix and reject a plain file.
+# Upload accepts any non-empty file (no ELF magic check); rejects empty files.
 UPLOAD_TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/openlist-upload-test.XXXXXX")"
 UPLOAD_OK="$(mktemp /tmp/openlist-core-upload-check.XXXXXX)"
-printf '\177ELFfake-openlist-binary' > "$UPLOAD_OK"
+printf 'any-non-empty-content' > "$UPLOAD_OK"
 printf '{"path":"%s"}' "$UPLOAD_OK" |
 	OPENLIST_BIN_PATH="$UPLOAD_TEST_DIR/bin" TMPDIR="$UPLOAD_TEST_DIR" "$RPC" call core_upload_install |
 	json_ok "v.ok === true"
-UPLOAD_BAD="$(mktemp /tmp/openlist-core-upload-check.XXXXXX)"
-printf 'not-an-elf' > "$UPLOAD_BAD"
-printf '{"path":"%s"}' "$UPLOAD_BAD" |
+UPLOAD_EMPTY="$(mktemp /tmp/openlist-core-upload-check.XXXXXX)"
+: > "$UPLOAD_EMPTY"
+printf '{"path":"%s"}' "$UPLOAD_EMPTY" |
 	OPENLIST_BIN_PATH="$UPLOAD_TEST_DIR/bin" TMPDIR="$UPLOAD_TEST_DIR" "$RPC" call core_upload_install |
-	json_ok "v.ok === false && v.code === 'install_failed'"
-rm -f "$UPLOAD_OK" "$UPLOAD_BAD"
+	json_ok "v.ok === false && v.code === 'invalid_upload_path'"
+rm -f "$UPLOAD_OK" "$UPLOAD_EMPTY"
 rm -rf "$UPLOAD_TEST_DIR"
 
 FAKE_UCI_DIR="$(mktemp -d "${TMPDIR:-/tmp}/openlist-fake-uci.XXXXXX")"

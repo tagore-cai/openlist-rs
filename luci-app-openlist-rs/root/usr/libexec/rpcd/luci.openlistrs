@@ -182,6 +182,7 @@ load_settings() {
 	[ -n "$PORT" ] || PORT="$DEFAULT_PORT"
 	[ -n "$DATA_DIR" ] || DATA_DIR="$DEFAULT_DATA_DIR"
 	[ -n "$CORE_REPOSITORY" ] || CORE_REPOSITORY="$DEFAULT_CORE_REPOSITORY"
+	detect_local_proxy
 }
 
 init_script() {
@@ -565,23 +566,88 @@ mirror_url() {
 	fi
 }
 
-download_to_file() {
+# 内置 GitHub 加速镜像前缀（用户未配置 DOWNLOAD_MIRROR 时，直连失败自动回退）。
+# ghfast.top 在国内可用；可用镜像会随网络环境变化，保持单一可替换的列表。
+BUILTIN_MIRRORS="https://ghfast.top/ https://gh-proxy.com/"
+
+# 下载 GitHub 产物，直连（或用户镜像/代理）失败后自动尝试内置镜像。
+# 成功返回 0，失败返回 1 并把最后错误留在 DOWNLOAD_ERROR。
+download_github_asset() {
+	OFFICIAL_URL="$1"
+	OUT="$2"
+	FALLBACK_URLS=""
+
+	if [ -z "$DOWNLOAD_MIRROR" ]; then
+		FALLBACK_URLS="$BUILTIN_MIRRORS"
+	fi
+
+	# 首选：原始 URL（已含用户镜像，或直连+自动代理）
+	progress_log "info" "download from primary source"
+	if download_to_file "$OFFICIAL_URL" "$OUT"; then
+		return 0
+	fi
+	PRIMARY_ERROR="$DOWNLOAD_ERROR"
+
+	# 回退：内置镜像逐个试
+	for PREFIX in $FALLBACK_URLS; do
+		MIRRORED="${PREFIX}${OFFICIAL_URL}"
+		progress_log "info" "primary failed (${PRIMARY_ERROR}), trying mirror ${PREFIX}"
+		if download_to_file "$MIRRORED" "$OUT"; then
+			return 0
+		fi
+	done
+
+	DOWNLOAD_ERROR="${PRIMARY_ERROR} (mirror fallback also failed)"
+	return 1
+}
+
+# 自动探测本机代理（OpenWrt 上常跑 Clash/Nikki/passwall 等，浏览器走代理所以流畅，
+# 但 curl 直连会拿到 fake-ip（如 198.18.0.20）导致超时）。
+# 注意：全局代理/透明代理只接管过路流量，不接管路由器自身进程发出的请求，
+# 因此脚本必须显式走代理。仅当用户未手动配置时探测。
+# 探测方式：用代理实际访问一次 GitHub，成功才采用。
+# 不用 nc -z：BusyBox nc 不支持 -z（实测无效）。
+detect_local_proxy() {
+	[ -z "$DOWNLOAD_PROXY" ] || return 0
+	command -v curl >/dev/null 2>&1 || return 0
+	for CANDIDATE in "http://127.0.0.1:7890" "socks5://127.0.0.1:1080"; do
+		if curl -sI --connect-timeout 5 --max-time 10 -x "$CANDIDATE" \
+			"https://github.com" -o /dev/null 2>/dev/null; then
+			DOWNLOAD_PROXY="$CANDIDATE"
+			progress_log "info" "auto-detected local proxy $DOWNLOAD_PROXY"
+			return 0
+		fi
+	done
+	return 0
+}
+
+# 把 curl 退出码翻译成可诊断的信息（路由器用户需要知道是超时还是别的）
+curl_error_detail() {
+	case "$1" in
+		6) printf 'could not resolve host (DNS)' ;;
+		7) printf 'could not connect to server' ;;
+		28) printf 'timeout (connect or transfer)' ;;
+		35|60) printf 'TLS/SSL error' ;;
+		22) printf 'server returned an HTTP error' ;;
+		*) printf 'curl exit code %s' "$1" ;;
+	esac
+}
+
+# 单次下载尝试，结果写入 OUT，退出码放 DOWNLOAD_RC
+download_attempt() {
 	URL="$1"
 	OUT="$2"
-	DOWNLOAD_ERROR=""
-	DOWNLOAD_RC=""
-
 	if command -v curl >/dev/null 2>&1; then
 		if [ -n "$DOWNLOAD_PROXY" ] && [ -n "$GITHUB_TOKEN" ]; then
-			curl -fsSL --connect-timeout 10 --max-time 300 -x "$DOWNLOAD_PROXY" \
+			curl -fsSL --connect-timeout 15 --max-time 300 -x "$DOWNLOAD_PROXY" \
 				-H "Authorization: Bearer $GITHUB_TOKEN" -o "$OUT" "$URL" 2>/dev/null
 		elif [ -n "$DOWNLOAD_PROXY" ]; then
-			curl -fsSL --connect-timeout 10 --max-time 300 -x "$DOWNLOAD_PROXY" -o "$OUT" "$URL" 2>/dev/null
+			curl -fsSL --connect-timeout 15 --max-time 300 -x "$DOWNLOAD_PROXY" -o "$OUT" "$URL" 2>/dev/null
 		elif [ -n "$GITHUB_TOKEN" ]; then
-			curl -fsSL --connect-timeout 10 --max-time 300 \
+			curl -fsSL --connect-timeout 15 --max-time 300 \
 				-H "Authorization: Bearer $GITHUB_TOKEN" -o "$OUT" "$URL" 2>/dev/null
 		else
-			curl -fsSL --connect-timeout 10 --max-time 300 -o "$OUT" "$URL" 2>/dev/null
+			curl -fsSL --connect-timeout 15 --max-time 300 -o "$OUT" "$URL" 2>/dev/null
 		fi
 		DOWNLOAD_RC="$?"
 	elif command -v uclient-fetch >/dev/null 2>&1; then
@@ -593,16 +659,44 @@ download_to_file() {
 	else
 		DOWNLOAD_RC="1"
 	fi
+}
+
+# 下载文件到 OUT。网络抖动/超时自动重试（共 3 次），错误信息带可诊断原因。
+download_to_file() {
+	URL="$1"
+	OUT="$2"
+	DOWNLOAD_ERROR=""
+	DOWNLOAD_RC=""
+	ATTEMPT=1
+	MAX_ATTEMPTS=3
+
+	while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+		rm -f "$OUT"
+		download_attempt "$URL" "$OUT"
+		if [ "$DOWNLOAD_RC" -eq 0 ] && [ -s "$OUT" ]; then
+			return 0
+		fi
+		# 4xx/5xx（curl 22）是永久性错误，重试无意义
+		if [ "$DOWNLOAD_RC" -eq 22 ]; then
+			break
+		fi
+		if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+			progress_log "info" "download attempt $ATTEMPT failed (rc=$DOWNLOAD_RC), retrying..."
+			sleep 2
+		fi
+		ATTEMPT=$((ATTEMPT + 1))
+	done
 
 	if [ "$DOWNLOAD_RC" -ne 0 ]; then
-		DOWNLOAD_ERROR="download failed with exit code $DOWNLOAD_RC"
-		return 1
-	fi
-	if [ ! -s "$OUT" ]; then
+		if command -v curl >/dev/null 2>&1; then
+			DOWNLOAD_ERROR="$(curl_error_detail "$DOWNLOAD_RC") ($DOWNLOAD_RC)"
+		else
+			DOWNLOAD_ERROR="download failed with exit code $DOWNLOAD_RC"
+		fi
+	else
 		DOWNLOAD_ERROR="downloaded file is empty"
-		return 1
 	fi
-	return 0
+	return 1
 }
 
 download_stdout() {
@@ -708,21 +802,6 @@ valid_release_tag() {
 	esac
 }
 
-looks_like_elf() {
-	[ -f "$1" ] && [ -s "$1" ] || return 1
-	# BusyBox od output varies (case, spacing, optional address column).
-	# Normalize to lowercase hex digits only and compare against the ELF magic.
-	MAGIC="$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \t\r\n' | tr 'A-F' 'a-f')"
-	# Some od variants emit an address prefix (e.g. 00000007f454c46);
-	# keep only the final 8 hex digits.
-	MAGIC="$(printf '%s' "$MAGIC" | awk '{ print substr($0, length($0) - 7) }')"
-	[ "$MAGIC" = "7f454c46" ] || {
-		progress_log "error" "ELF magic mismatch: got [${MAGIC:-empty}]"
-		return 1
-	}
-	return 0
-}
-
 core_error() {
 	CODE="$1"
 	MESSAGE="$2"
@@ -743,14 +822,10 @@ extract_binary() {
 
 install_binary_from_dir() {
 	SRC_DIR="$1"
-	CHECK_ELF="${2:-0}"
-	# Release archives are verified by their official SHA256 digest, so an
-	# extra ELF magic check is redundant and fragile across BusyBox variants.
-	# Uploads have no such digest and still need the ELF check.
-	if [ "$CHECK_ELF" = "1" ] && ! looks_like_elf "$SRC_DIR/openlist-rs"; then
-		progress_log "error" "install step: binary is not a valid ELF file"
-		return 1
-	fi
+	# Release archives carry an official SHA256 digest; uploads are the user's
+	# own file. No ELF magic check here: it is not a security boundary, and
+	# BusyBox od/dd variants have repeatedly caused false rejections.
+	# Only require a non-empty file (below); a wrong binary simply fails to run.
 	if [ ! -f "$SRC_DIR/openlist-rs" ] || [ ! -s "$SRC_DIR/openlist-rs" ]; then
 		progress_log "error" "install step: extracted binary is missing or empty"
 		return 1
@@ -814,13 +889,13 @@ install_from_release() {
 	ARCHIVE_URL="$(mirror_url "$BASE_URL/$ASSET.tar.gz")"
 	SHA_URL="$BASE_URL/$ASSET.tar.gz.sha256"
 	progress_log "info" "downloading $ASSET.tar.gz"
-	if ! download_to_file "$ARCHIVE_URL" "$ARCHIVE"; then
+	if ! download_github_asset "$ARCHIVE_URL" "$ARCHIVE"; then
 		core_error "download_failed" "failed to download the release archive: ${DOWNLOAD_ERROR:-unknown error}" "download" "$ARCHIVE_URL"
 		rm -rf "$WORK_DIR"
 		return 1
 	fi
 	progress_log "info" "downloading $ASSET.tar.gz.sha256 (official)"
-	if ! download_to_file "$SHA_URL" "$SHA_FILE"; then
+	if ! download_github_asset "$SHA_URL" "$SHA_FILE"; then
 		core_error "checksum_download_failed" "failed to download the release checksum: ${DOWNLOAD_ERROR:-unknown error}" "verify" "$SHA_URL"
 		rm -rf "$WORK_DIR"
 		return 1
@@ -841,7 +916,7 @@ install_from_release() {
 		rm -rf "$WORK_DIR"
 		return 1
 	fi
-	if ! install_binary_from_dir "$WORK_DIR" 0; then
+	if ! install_binary_from_dir "$WORK_DIR"; then
 		core_error "install_failed" "could not install the openlist-rs binary to $BIN_PATH" "install"
 		rm -rf "$WORK_DIR"
 		return 1
@@ -993,7 +1068,7 @@ emit_core_upload_install_locked() {
 		return 1
 	fi
 
-	if ! install_binary_from_dir "$WORK_DIR" 1; then
+	if ! install_binary_from_dir "$WORK_DIR"; then
 		json_error "install_failed" "could not install the uploaded openlist-rs binary"
 		rm -rf "$WORK_DIR"
 		return 1

@@ -2,7 +2,8 @@
 
 set -eu
 
-VERSION="${1:-${VERSION:-0.1.0}}"
+DEFAULT_VERSION="$(cat version 2>/dev/null || echo 0.1.0)"
+VERSION="${1:-${VERSION:-$DEFAULT_VERSION}}"
 OUT_DIR="${2:-${OUT_DIR:-dist}}"
 PKG_VERSION="$(printf '%s' "$VERSION" | sed 's/^v//')"
 PKG_BASE="luci-app-openlist-rs_${PKG_VERSION}-r1_all"
