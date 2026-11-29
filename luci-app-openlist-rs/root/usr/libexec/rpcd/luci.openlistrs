@@ -566,32 +566,47 @@ mirror_url() {
 	fi
 }
 
-# 内置 GitHub 加速镜像前缀（用户未配置 DOWNLOAD_MIRROR 时，直连失败自动回退）。
-# ghfast.top 在国内可用；可用镜像会随网络环境变化，保持单一可替换的列表。
+# 内置 GitHub 加速镜像前缀（兜底用；用户配置的镜像始终优先）。
+# 可用镜像会随网络环境变化，保持单一可替换的列表。
 BUILTIN_MIRRORS="https://ghfast.top/ https://gh-proxy.com/"
 
-# 下载 GitHub 产物，直连（或用户镜像/代理）失败后自动尝试内置镜像。
+# 下载 GitHub 产物。优先级：
+#   1) 首选 URL —— 用户配了镜像就用用户镜像，否则官方直连(+自动探测的代理)
+#   2) 内置镜像逐个兜底 —— 始终基于官方原始 URL，避免与用户镜像前缀叠加
 # 成功返回 0，失败返回 1 并把最后错误留在 DOWNLOAD_ERROR。
 download_github_asset() {
-	OFFICIAL_URL="$1"
-	OUT="$2"
-	FALLBACK_URLS=""
+	PREFERRED_URL="$1"
+	CANONICAL_URL="$2"
+	OUT="$3"
+	ALLOW_MIRROR="${4:-1}"
 
-	if [ -z "$DOWNLOAD_MIRROR" ]; then
-		FALLBACK_URLS="$BUILTIN_MIRRORS"
-	fi
-
-	# 首选：原始 URL（已含用户镜像，或直连+自动代理）
+	# 首选 URL：官方域名走代理，镜像域名直连（镜像本身是国内加速，套代理会 TLS 失败）
+	NO_PROXY_FOR_URL=1
+	case "$PREFERRED_URL" in
+		https://github.com/*|http://github.com/*) NO_PROXY_FOR_URL=0 ;;
+	esac
 	progress_log "info" "download from primary source"
-	if download_to_file "$OFFICIAL_URL" "$OUT"; then
+	if download_to_file "$PREFERRED_URL" "$OUT"; then
 		return 0
 	fi
 	PRIMARY_ERROR="$DOWNLOAD_ERROR"
 
-	# 回退：内置镜像逐个试
-	for PREFIX in $FALLBACK_URLS; do
-		MIRRORED="${PREFIX}${OFFICIAL_URL}"
+	# SHA256 校验文件必须来自官方，不能走镜像：否则镜像同时篡改归档+校验和，
+	# 校验形同虚设。归档允许镜像回退（有官方 SHA 兜底）。
+	if [ "$ALLOW_MIRROR" != "1" ]; then
+		DOWNLOAD_ERROR="$PRIMARY_ERROR (mirror fallback disabled for checksum)"
+		return 1
+	fi
+
+	# 用户若配了镜像且它失败，也回退到内置镜像（基于官方 URL，不叠加前缀）。
+	for PREFIX in $BUILTIN_MIRRORS; do
+		# 用户镜像本身就是内置镜像之一时，避免重复请求同一地址
+		case "$PREFERRED_URL" in
+			"${PREFIX}"*) continue ;;
+		esac
+		MIRRORED="${PREFIX}${CANONICAL_URL}"
 		progress_log "info" "primary failed (${PRIMARY_ERROR}), trying mirror ${PREFIX}"
+		NO_PROXY_FOR_URL=1  # 内置镜像直连，不走代理
 		if download_to_file "$MIRRORED" "$OUT"; then
 			return 0
 		fi
@@ -633,16 +648,21 @@ curl_error_detail() {
 	esac
 }
 
-# 单次下载尝试，结果写入 OUT，退出码放 DOWNLOAD_RC
+# 单次下载尝试，结果写入 OUT，退出码放 DOWNLOAD_RC。
+# 镜像 URL 是给国内直连用的，套代理反而失败（实测 rc=35）；
+# 下载镜像时调用方设 NO_PROXY_FOR_URL=1 跳过代理。
 download_attempt() {
 	URL="$1"
 	OUT="$2"
+	PROXY_TO_USE="$DOWNLOAD_PROXY"
+	[ "${NO_PROXY_FOR_URL:-0}" = "1" ] && PROXY_TO_USE=""
+
 	if command -v curl >/dev/null 2>&1; then
-		if [ -n "$DOWNLOAD_PROXY" ] && [ -n "$GITHUB_TOKEN" ]; then
-			curl -fsSL --connect-timeout 15 --max-time 300 -x "$DOWNLOAD_PROXY" \
+		if [ -n "$PROXY_TO_USE" ] && [ -n "$GITHUB_TOKEN" ]; then
+			curl -fsSL --connect-timeout 15 --max-time 300 -x "$PROXY_TO_USE" \
 				-H "Authorization: Bearer $GITHUB_TOKEN" -o "$OUT" "$URL" 2>/dev/null
-		elif [ -n "$DOWNLOAD_PROXY" ]; then
-			curl -fsSL --connect-timeout 15 --max-time 300 -x "$DOWNLOAD_PROXY" -o "$OUT" "$URL" 2>/dev/null
+		elif [ -n "$PROXY_TO_USE" ]; then
+			curl -fsSL --connect-timeout 15 --max-time 300 -x "$PROXY_TO_USE" -o "$OUT" "$URL" 2>/dev/null
 		elif [ -n "$GITHUB_TOKEN" ]; then
 			curl -fsSL --connect-timeout 15 --max-time 300 \
 				-H "Authorization: Bearer $GITHUB_TOKEN" -o "$OUT" "$URL" 2>/dev/null
@@ -886,16 +906,18 @@ install_from_release() {
 	SHA_FILE="$ARCHIVE.sha256"
 	BASE_URL="https://github.com/$CORE_REPOSITORY/releases/download/$TAG"
 
-	ARCHIVE_URL="$(mirror_url "$BASE_URL/$ASSET.tar.gz")"
+	ARCHIVE_OFFICIAL="$BASE_URL/$ASSET.tar.gz"
+	ARCHIVE_URL="$(mirror_url "$ARCHIVE_OFFICIAL")"
 	SHA_URL="$BASE_URL/$ASSET.tar.gz.sha256"
 	progress_log "info" "downloading $ASSET.tar.gz"
-	if ! download_github_asset "$ARCHIVE_URL" "$ARCHIVE"; then
+	if ! download_github_asset "$ARCHIVE_URL" "$ARCHIVE_OFFICIAL" "$ARCHIVE"; then
 		core_error "download_failed" "failed to download the release archive: ${DOWNLOAD_ERROR:-unknown error}" "download" "$ARCHIVE_URL"
 		rm -rf "$WORK_DIR"
 		return 1
 	fi
 	progress_log "info" "downloading $ASSET.tar.gz.sha256 (official)"
-	if ! download_github_asset "$SHA_URL" "$SHA_FILE"; then
+	# 第 4 参数 0：校验文件只走官方，禁止镜像回退（防篡改）
+	if ! download_github_asset "$SHA_URL" "$SHA_URL" "$SHA_FILE" 0; then
 		core_error "checksum_download_failed" "failed to download the release checksum: ${DOWNLOAD_ERROR:-unknown error}" "verify" "$SHA_URL"
 		rm -rf "$WORK_DIR"
 		return 1
