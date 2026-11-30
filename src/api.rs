@@ -1873,6 +1873,81 @@ mod stream_segment_tests {
             assert_eq!(got.as_slice(), data.as_slice(), "segments={segments} 大数据拼接不符");
         }
     }
+
+    /// 基准：限速 mock 服务器（每连接 ~1MB/s），测不同段数的实际吞吐。
+    /// 用于诊断"按序消费 + 小 channel 缓冲是否把并发卡成串行"。
+    #[tokio::test]
+    async fn bench_segmented_under_per_connection_throttle() {
+        use futures_util::StreamExt;
+        use std::time::Instant;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        // 4MB 数据（足够跨多个 PIECE_SIZE），每连接限速：每 64KB sleep 60ms ≈ 1MB/s
+        const DATA_LEN: usize = 4 * 1024 * 1024;
+        let data: Vec<u8> = (0..DATA_LEN).map(|i| (i % 251) as u8).collect();
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let data_srv = data.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let d = data_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let (s, e) = req
+                        .lines()
+                        .find(|l| l.to_ascii_lowercase().starts_with("range:"))
+                        .and_then(|l| {
+                            let after_colon = l.split_once(':').map(|(_, v)| v).unwrap_or("");
+                            parse_byte_range(after_colon.trim())
+                        })
+                        .unwrap_or((0, d.len() as u64 - 1));
+                    let (s, e) = (s as usize, (e as usize).min(d.len() - 1));
+                    let body = &d[s..=e];
+                    let header = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n",
+                        body.len(), s, e, d.len()
+                    );
+                    let _ = sock.write_all(header.as_bytes()).await;
+                    // 限速发送：每 64KB sleep 60ms
+                    for piece in body.chunks(64 * 1024) {
+                        let _ = sock.write_all(piece).await;
+                        let _ = sock.flush().await;
+                        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                    }
+                });
+            }
+        });
+
+        let client = reqwest::Client::new();
+        let url = format!("http://{addr}/file");
+        let headers: Vec<(String, String)> = vec![];
+        let (start, end) = (0u64, DATA_LEN as u64 - 1);
+
+        for segments in [1u8, 2, 4, 8, 10] {
+            let t0 = Instant::now();
+            let stream = fetch_range_stream(&client, &url, &headers, start, end, segments)
+                .await
+                .expect("分段拉取应成功");
+            let total: usize = stream
+                .collect::<Vec<_>>()
+                .await
+                .into_iter()
+                .map(|c| c.expect("流不应出错").len())
+                .sum();
+            let elapsed = t0.elapsed();
+            let mbps = (total as f64 / (1024.0 * 1024.0)) / elapsed.as_secs_f64();
+            println!(
+                "[bench] segments={segments:2}  bytes={total}  time={:.3}s  speed={mbps:.2} MB/s",
+                elapsed.as_secs_f64()
+            );
+            assert_eq!(total, DATA_LEN, "segments={segments} 字节数不符");
+        }
+    }
 }
 
 /// GET /api/stream/settings —— 读取流式代理分段并发数（1-10，默认 4）
@@ -1915,10 +1990,14 @@ fn parse_byte_range(range: &str) -> Option<(u64, u64)> {
 
 /// 段内发送的固定小块大小。reqwest 的 chunk() 实测可达 ~500KB（TCP buffer 指数增长），
 /// 直接按 chunk 个数做 channel 容量会导致实际内存不可控。统一切成小块后，
-/// 每段 channel 内存有硬上限 = CHUNK_BUF × PIECE_SIZE = 4 × 64KB = 256KB。
+/// 每段 channel 内存有硬上限 = CHUNK_BUF × PIECE_SIZE = 16 × 64KB = 1MB。
 const PIECE_SIZE: usize = 64 * 1024;
 /// 每段 channel 缓冲的小块数量
-const CHUNK_BUF: usize = 4;
+/// 每段 channel 缓冲的小块数量。
+/// 16 × 64KB = 1MB/段：实测低段数（2/4 段）能显著提升吞吐——
+/// 段0慢时，后续段有足够缓冲继续下载，不被按序消费卡住。
+/// 10 段峰值 ~10MB，OpenWrt 158MB 可用内存下安全。
+const CHUNK_BUF: usize = 16;
 
 /// 分段并发拉取一个 Range：切成 N 个子区间并发请求，返回按段序拼接的连续字节流。
 ///
