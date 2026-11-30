@@ -1883,8 +1883,8 @@ mod stream_segment_tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
-        // 4MB 数据（足够跨多个 PIECE_SIZE），每连接限速：每 64KB sleep 60ms ≈ 1MB/s
-        const DATA_LEN: usize = 4 * 1024 * 1024;
+        // 1MB 数据（足够跨多个 PIECE_SIZE），每连接限速：每 64KB sleep 500ms ≈ 128KB/s
+        const DATA_LEN: usize = 1024 * 1024;
         let data: Vec<u8> = (0..DATA_LEN).map(|i| (i % 251) as u8).collect();
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1913,11 +1913,11 @@ mod stream_segment_tests {
                         body.len(), s, e, d.len()
                     );
                     let _ = sock.write_all(header.as_bytes()).await;
-                    // 限速发送：每 64KB sleep 60ms
+                    // 限速发送：每 64KB sleep 500ms ≈ 128KB/s
                     for piece in body.chunks(64 * 1024) {
                         let _ = sock.write_all(piece).await;
                         let _ = sock.flush().await;
-                        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                     }
                 });
             }
@@ -1947,6 +1947,97 @@ mod stream_segment_tests {
             );
             assert_eq!(total, DATA_LEN, "segments={segments} 字节数不符");
         }
+    }
+
+    /// 播放场景基准：模拟播放器连续发小块 Range（每块 BLOCK 字节），
+    /// 对比不同段数的首块延迟（起播速度）与整体吞吐。
+    /// 同时验证开放式 bytes=0- 的行为（当前 parse_byte_range 不支持 → 单连接）。
+    #[tokio::test]
+    async fn bench_playback_small_ranges() {
+        use futures_util::StreamExt;
+        use std::time::Instant;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        const DATA_LEN: usize = 4 * 1024 * 1024;
+        const BLOCK: u64 = 512 * 1024; // 播放器典型请求块
+        let data: Vec<u8> = (0..DATA_LEN).map(|i| (i % 251) as u8).collect();
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let data_srv = data.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let d = data_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let (s, e) = req
+                        .lines()
+                        .find(|l| l.to_ascii_lowercase().starts_with("range:"))
+                        .and_then(|l| {
+                            let after_colon = l.split_once(':').map(|(_, v)| v).unwrap_or("");
+                            parse_byte_range(after_colon.trim())
+                        })
+                        .unwrap_or((0, d.len() as u64 - 1));
+                    let (s, e) = (s as usize, (e as usize).min(d.len() - 1));
+                    let body = &d[s..=e];
+                    let header = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n",
+                        body.len(), s, e, d.len()
+                    );
+                    let _ = sock.write_all(header.as_bytes()).await;
+                    for piece in body.chunks(64 * 1024) {
+                        let _ = sock.write_all(piece).await;
+                        let _ = sock.flush().await;
+                        tokio::time::sleep(std::time::Duration::from_millis(60)).await; // ~1MB/s
+                    }
+                });
+            }
+        });
+
+        let client = reqwest::Client::new();
+        let url = format!("http://{addr}/file");
+        let headers: Vec<(String, String)> = vec![];
+
+        // 模拟播放器：连续请求 8 个 512KB 块
+        for segments in [1u8, 4, 10] {
+            let t_all = Instant::now();
+            let mut first_block: Option<f64> = None;
+            let mut total_bytes = 0usize;
+            let mut block_no = 0;
+            let mut pos = 0u64;
+            while pos < DATA_LEN as u64 {
+                let end = (pos + BLOCK - 1).min(DATA_LEN as u64 - 1);
+                let t0 = Instant::now();
+                let stream = fetch_range_stream(&client, &url, &headers, pos, end, segments)
+                    .await
+                    .expect("分段拉取应成功");
+                let n: usize = stream
+                    .collect::<Vec<_>>()
+                    .await
+                    .into_iter()
+                    .map(|c| c.expect("流不应出错").len())
+                    .sum();
+                if block_no == 0 {
+                    first_block = Some(t0.elapsed().as_secs_f64());
+                }
+                total_bytes += n;
+                block_no += 1;
+                pos = end + 1;
+            }
+            let all = t_all.elapsed().as_secs_f64();
+            println!(
+                "[playback] segments={segments:2}  first_block={:.3}s  total={:.3}s  speed={:.2} MB/s",
+                first_block.unwrap(), all, (total_bytes as f64 / (1024.0 * 1024.0)) / all
+            );
+            assert_eq!(total_bytes, DATA_LEN, "segments={segments} 字节数不符");
+        }
+
+        // 验证：当前 parse_byte_range 对开放式 bytes=0- 返回 None（不分段）
+        assert_eq!(parse_byte_range("bytes=0-"), None);
     }
 }
 
