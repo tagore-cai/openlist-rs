@@ -721,8 +721,16 @@ download_to_file() {
 
 download_stdout() {
 	URL="$1"
+	# latest 解析也必须走代理：路由器上 github/api 域名常被 DNS 污染成 fake-ip，
+	# 直连会超时导致 tag_resolve_failed（用户点安装内核失败的根因）。
+	PROXY_TO_USE="$DOWNLOAD_PROXY"
+	[ "${NO_PROXY_FOR_URL:-0}" = "1" ] && PROXY_TO_USE=""
 	if command -v curl >/dev/null 2>&1; then
-		if [ -n "$GITHUB_TOKEN" ]; then
+		if [ -n "$PROXY_TO_USE" ] && [ -n "$GITHUB_TOKEN" ]; then
+			curl -fsSL --connect-timeout 10 --max-time 60 -x "$PROXY_TO_USE" -H "Authorization: Bearer $GITHUB_TOKEN" "$URL" 2>/dev/null
+		elif [ -n "$PROXY_TO_USE" ]; then
+			curl -fsSL --connect-timeout 10 --max-time 60 -x "$PROXY_TO_USE" "$URL" 2>/dev/null
+		elif [ -n "$GITHUB_TOKEN" ]; then
 			curl -fsSL --connect-timeout 10 --max-time 60 -H "Authorization: Bearer $GITHUB_TOKEN" "$URL" 2>/dev/null
 		else
 			curl -fsSL --connect-timeout 10 --max-time 60 "$URL" 2>/dev/null
@@ -740,8 +748,17 @@ download_stdout() {
 # github.com/<repo>/releases/latest when the API is unavailable.
 resolve_redirect() {
 	URL="$1"
+	# 同 download_stdout：latest 重定向解析也走代理
+	PROXY_TO_USE="$DOWNLOAD_PROXY"
+	[ "${NO_PROXY_FOR_URL:-0}" = "1" ] && PROXY_TO_USE=""
 	if command -v curl >/dev/null 2>&1; then
-		if [ -n "$GITHUB_TOKEN" ]; then
+		if [ -n "$PROXY_TO_USE" ] && [ -n "$GITHUB_TOKEN" ]; then
+			curl -sL -o /dev/null -w '%{url_effective}' --connect-timeout 10 --max-time 30 \
+				-x "$PROXY_TO_USE" -H "Authorization: Bearer $GITHUB_TOKEN" "$URL" 2>/dev/null
+		elif [ -n "$PROXY_TO_USE" ]; then
+			curl -sL -o /dev/null -w '%{url_effective}' --connect-timeout 10 --max-time 30 \
+				-x "$PROXY_TO_USE" "$URL" 2>/dev/null
+		elif [ -n "$GITHUB_TOKEN" ]; then
 			curl -sL -o /dev/null -w '%{url_effective}' --connect-timeout 10 --max-time 30 \
 				-H "Authorization: Bearer $GITHUB_TOKEN" "$URL" 2>/dev/null
 		else
@@ -758,7 +775,10 @@ resolve_redirect() {
 
 resolve_version_tag() {
 	REQUESTED="${1:-}"
-	[ -n "$REQUESTED" ] && [ "$REQUESTED" != "latest" ] && {
+	# 大小写不敏感：前端输入框用户可能填 "Latest"/"LATEST"，都当 latest 解析。
+	# 否则会把 "Latest" 当成真实 tag 拼 URL → 404（HTTP 22）。
+	REQUESTED_LOWER="$(printf '%s' "$REQUESTED" | tr 'A-Z' 'a-z')"
+	[ -n "$REQUESTED" ] && [ "$REQUESTED_LOWER" != "latest" ] && {
 		printf '%s' "$REQUESTED"
 		return 0
 	}
