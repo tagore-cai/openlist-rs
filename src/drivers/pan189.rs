@@ -160,6 +160,16 @@ fn json_id(v: Option<&Value>) -> String {
     }
 }
 
+/// 解析天翼 API 的数值字段：服务端可能返回 JSON 数字或字符串（如 "2158696196"）。
+/// 直接 as_u64() 会把字符串变成 0（文件大小显示 0B 的根因）。
+fn json_u64(v: Option<&Value>) -> u64 {
+    match v {
+        Some(Value::Number(n)) => n.as_u64().unwrap_or(0),
+        Some(Value::String(s)) => s.trim().parse::<u64>().unwrap_or(0),
+        _ => 0,
+    }
+}
+
 fn json_result(v: &Value) -> Option<i64> {
     match v.get("result")? {
         Value::Number(n) => n.as_i64(),
@@ -579,7 +589,7 @@ impl Cloud189 {
                 .await?
             };
             let ao = v.get("fileListAO").cloned().unwrap_or(Value::Null);
-            let count = ao.get("count").and_then(|c| c.as_u64()).unwrap_or(0);
+            let count = json_u64(ao.get("count"));
             if count == 0 {
                 break;
             }
@@ -606,7 +616,7 @@ impl Cloud189 {
                     files.push(Entry {
                         fid: json_id(f.get("id")),
                         name: f.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
-                        size: f.get("size").and_then(|s| s.as_u64()).unwrap_or(0),
+                        size: json_u64(f.get("size")),
                         is_dir: false,
                         updated_at: f
                             .get("lastOpTime")
@@ -1407,5 +1417,15 @@ mod tests {
         let rsa = rsa_encrypt_hex(b"test", REAL_PUBKEY);
         assert!(rsa.is_ok(), "加密失败: {:?}", rsa.err());
         assert!(!rsa.unwrap().is_empty());
+    }
+
+    #[test]
+    fn json_u64_accepts_number_and_string() {
+        // 天翼 API 的 size 可能是数字或字符串；字符串不能解析成 0
+        assert_eq!(json_u64(Some(&serde_json::json!(2158696196u64))), 2158696196);
+        assert_eq!(json_u64(Some(&serde_json::json!("2158696196"))), 2158696196);
+        assert_eq!(json_u64(Some(&serde_json::json!(" 42 "))), 42);
+        assert_eq!(json_u64(Some(&serde_json::json!("bad"))), 0);
+        assert_eq!(json_u64(None), 0);
     }
 }
