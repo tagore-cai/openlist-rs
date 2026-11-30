@@ -2081,14 +2081,14 @@ fn parse_byte_range(range: &str) -> Option<(u64, u64)> {
 
 /// 段内发送的固定小块大小。reqwest 的 chunk() 实测可达 ~500KB（TCP buffer 指数增长），
 /// 直接按 chunk 个数做 channel 容量会导致实际内存不可控。统一切成小块后，
-/// 每段 channel 内存有硬上限 = CHUNK_BUF × PIECE_SIZE = 16 × 64KB = 1MB。
+/// 每段 channel 内存有硬上限 = CHUNK_BUF × PIECE_SIZE = 8 × 64KB = 512KB。
 const PIECE_SIZE: usize = 64 * 1024;
 /// 每段 channel 缓冲的小块数量
 /// 每段 channel 缓冲的小块数量。
-/// 16 × 64KB = 1MB/段：实测低段数（2/4 段）能显著提升吞吐——
-/// 段0慢时，后续段有足够缓冲继续下载，不被按序消费卡住。
-/// 10 段峰值 ~10MB，OpenWrt 158MB 可用内存下安全。
-const CHUNK_BUF: usize = 16;
+/// 8 × 64KB = 512KB/段：实测播放场景（512KB/2MB 块）下 256KB/512KB/1MB
+/// 吞吐无差异（各段限速相近，按序消费不会积压），取中间值稳妥。
+/// 10 段峰值 ~5MB，OpenWrt 158MB 可用内存下安全。
+const CHUNK_BUF: usize = 8;
 
 /// 分段并发拉取一个 Range：切成 N 个子区间并发请求，返回按段序拼接的连续字节流。
 ///
