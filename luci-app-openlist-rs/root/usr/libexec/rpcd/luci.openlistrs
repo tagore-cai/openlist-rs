@@ -8,7 +8,10 @@ BIN_PATH="${OPENLIST_BIN_PATH:-/usr/bin/openlist-rs}"
 TARGETS_FILE="${OPENLIST_TARGETS_FILE:-/usr/share/openlist-rs/targets.json}"
 DEFAULT_ADDR="0.0.0.0"
 DEFAULT_PORT="5244"
-DEFAULT_DATA_DIR="/var/lib/openlist-rs"
+# 数据目录必须持久：OpenWrt 上 /var 是指向 /tmp 的符号链接，
+# 放在 /var/lib 下每次重启都会丢失账号与面板密码。
+# 本机惯例（nikki / vnt2 / openlist go）也是 /etc/<应用名>/。
+DEFAULT_DATA_DIR="/etc/openlist-rs"
 DEFAULT_SERVICE_NAME="openlist-rs"
 DEFAULT_CORE_REPOSITORY="tagore-cai/openlist-rs"
 GITHUB_API_BASE="https://api.github.com"
@@ -1050,6 +1053,9 @@ valid_data_dir() {
 		*'/../'*|*'/..'|'/') return 1 ;;
 	esac
 	case "$PATH_VALUE" in
+		# /etc 只精确放行本应用目录：该函数同时是删除数据目录（rm -rf）的安全闸门，
+		# 放开整个 /etc/* 会允许删掉 /etc/init.d 之类的系统目录。
+		/etc/openlist-rs) return 0 ;;
 		/var/lib/*|/mnt/*|/overlay/*|/srv/*|/opt/*) return 0 ;;
 		*) return 1 ;;
 	esac
@@ -1205,7 +1211,7 @@ emit_config_save() {
 		return 1
 	fi
 	if ! valid_data_dir "$DATA_VALUE"; then
-		json_error "invalid_data_dir" "data_dir must be an absolute path under /var/lib, /mnt, /overlay, /srv or /opt"
+		json_error "invalid_data_dir" "data_dir must be /etc/openlist-rs or an absolute path under /var/lib, /mnt, /overlay, /srv or /opt"
 		return 1
 	fi
 

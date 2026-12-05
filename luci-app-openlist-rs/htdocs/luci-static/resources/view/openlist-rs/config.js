@@ -112,7 +112,7 @@ return view.extend({
 					'id': 'openlist-config-data-dir',
 					'class': 'cbi-input-text',
 					'type': 'text',
-					'value': config.data_dir || '/var/lib/openlist-rs'
+					'value': config.data_dir || '/etc/openlist-rs'
 				}), _('Contains openlist.redb and openlist.key. Keep both files together when backing up.')),
 				E('div', {
 					'class': 'cbi-button-row',

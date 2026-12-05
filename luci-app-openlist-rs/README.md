@@ -18,7 +18,7 @@ OpenList-rs 的 OpenWrt / LuCI 管理插件。安装后在 LuCI 出现 `Services
 |---|---|
 | 二进制 | `/usr/bin/openlist-rs` |
 | UCI 配置 | `/etc/config/openlist-rs` |
-| 数据目录 | `/var/lib/openlist-rs`（含 `openlist.redb` + `openlist.key`） |
+| 数据目录 | `/etc/openlist-rs`（含 `openlist.redb` + `openlist.key`） |
 | 服务脚本 | `/etc/init.d/openlist-rs` |
 | rpcd 后端 | `/usr/libexec/rpcd/luci.openlistrs` |
 | 架构映射 | `/usr/share/openlist-rs/targets.json` |
@@ -26,6 +26,18 @@ OpenList-rs 的 OpenWrt / LuCI 管理插件。安装后在 LuCI 出现 `Services
 | 菜单 | `Services -> OpenList-rs` |
 
 WebUI 已由 `rust-embed` 编译进二进制，无需单独部署静态文件。
+
+## 为什么数据目录在 `/etc`
+
+OpenWrt / ImmortalWrt 上 `/var` 是指向 `/tmp` 的符号链接，属于 tmpfs。
+把数据目录放在 `/var/lib/...` 下，每次重启数据库和加密密钥一起消失，
+核心会重新生成随机面板密码，表现为「运行一段时间后密码莫名其妙登录不了」。
+
+`/etc` 位于 overlay（ubifs/squashfs+overlay）之上，重启不丢，
+并且是本机其他常驻服务的惯例位置（`/etc/nikki`、`/etc/vnt2_config`、官方 Go 版 `/etc/openlist`）。
+
+`/lib/upgrade/keep.d/luci-app-openlist-rs` 声明了该目录，`sysupgrade` 备份会包含它。
+如需把数据放到 USB 等大容量介质，可在页面里改成 `/mnt/...` 下的路径（同样持久）。
 
 **与官方 OpenList 包共存**：本插件刻意使用 `openlist-rs` 命名空间（UCI 配置、ubus 对象 `luci.openlistrs`、view 目录、菜单节点），不会占用 `openlist` 包的 `/etc/config/openlist` 或 `luci-app-openlist` 的 `view/openlist/`。两者可以同时安装；如果设备上已装官方包，本插件不会触发 apk 的 `trying to overwrite ... owned by` 冲突。
 

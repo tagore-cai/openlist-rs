@@ -47,9 +47,9 @@ openlist-rs.exe -a 0.0.0.0 -p 8080 -d D:\olm
 # 忘记密码：重置为 admin + 新随机密码
 openlist-rs.exe reset-user -d D:\olm
 
-# 交互式修改用户名 / 密码
-openlist-rs.exe set-account
-openlist-rs.exe set-password
+# 交互式修改用户名 / 密码（同样要带 -d，见下）
+openlist-rs.exe set-account -d D:\olm
+openlist-rs.exe set-password -d D:\olm
 ```
 
 - 账号数据持久化到 `<数据目录>/openlist.redb`（redb 嵌入式数据库），写入前用 AES-256-GCM 加密
@@ -57,6 +57,41 @@ openlist-rs.exe set-password
   - **密钥与数据库需一起保管**：只拷贝数据库、丢失密钥文件或两者不配套时，数据无法解密（启动会明确报错）
 - 从旧的 JSON 版升级：把原来的 `config.json` 放进数据目录即可，首次启动自动导入（原文件保留，确认后手动删除）
 - 会话保存在内存中，重启服务后需重新登录
+
+### 命令行重置密码
+
+`reset-user` / `set-account` / `set-password` 三个子命令操作的是 `-d` 指定的那个数据库，
+而 `-d` 的默认值是**相对路径 `data`**（不是服务正在使用的目录）。所以：
+
+1. **必须显式指定 `-d`**，且要和服务启动时用同一个目录。不带 `-d` 会在当前目录新建一个空
+   数据库并重置它——看起来成功了，实际面板账号一点没改。
+2. **必须先停服务。** redb 是独占锁，服务运行时打开同一个数据库会失败
+   （新版明确提示先停服务，旧版直接 panic 吐 backtrace）。
+
+正确顺序：
+
+```
+# 以 OpenWrt 为例；Windows / Linux 同理，先停掉正在运行的进程
+service openlist-rs stop
+
+# -d 必须指向服务实际使用的数据目录（用相对路径会改错库）
+openlist-rs set-password -d /etc/openlist-rs    # 自己输入新密码
+openlist-rs reset-user   -d /etc/openlist-rs    # 随机生成并打印新密码
+openlist-rs set-account  -d /etc/openlist-rs    # 改用户名
+
+service openlist-rs start
+```
+
+新密码只写入加密数据库，不会以任何明文形式落盘，也没有额外的备份文件。
+
+### 数据目录必须持久
+
+OpenWrt / ImmortalWrt 上 `/var` 是 `/tmp` 的符号链接（tmpfs），重启即清空。
+放在 `/var/...` 下每次重启都会丢失数据库和密钥，核心只能重新生成随机密码——
+表现就是「运行一段时间后密码莫名其妙登录不了」。
+
+用 `/etc/openlist-rs`，大容量需求放 `/mnt/<挂载点>/openlist-rs`。
+数据目录落在 tmpfs / ramfs 上时，启动会打印警告。
 
 ## 运行
 

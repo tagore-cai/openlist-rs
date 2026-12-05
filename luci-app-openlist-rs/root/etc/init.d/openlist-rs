@@ -7,7 +7,9 @@ STOP=10
 PROG="/usr/bin/openlist-rs"
 DEFAULT_ADDR="0.0.0.0"
 DEFAULT_PORT="5244"
-DEFAULT_DATA_DIR="/var/lib/openlist-rs"
+# 数据目录必须位于持久文件系统。OpenWrt 上 /var -> /tmp 是 tmpfs，
+# 旧默认值 /var/lib/openlist-rs 会在每次重启后清空，导致面板密码被重新随机生成。
+DEFAULT_DATA_DIR="/etc/openlist-rs"
 
 load_openlist_settings() {
 	config_load openlist-rs

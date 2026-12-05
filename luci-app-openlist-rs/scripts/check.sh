@@ -114,13 +114,24 @@ json_ok() {
 
 OPENLIST_TARGETS_FILE="$TARGETS" "$RPC" list | json_ok "'status' in v && 'core_install' in v && 'core_reinstall' in v && 'core_upload_install' in v && 'core_progress' in v && 'core_remove' in v && 'logs_recent' in v && 'settings_read' in v && 'settings_save' in v && 'config_save' in v"
 OPENLIST_TARGETS_FILE="$TARGETS" "$RPC" call status | json_ok "v.ok === true && v.core.installed === false && typeof v.webui.url === 'string' && typeof v.webui.local_only === 'boolean' && typeof v.port === 'string'"
-OPENLIST_TARGETS_FILE="$TARGETS" "$RPC" call config_read | json_ok "v.ok === true && v.addr === '0.0.0.0' && v.port === '5244' && v.data_dir === '/var/lib/openlist-rs'"
+OPENLIST_TARGETS_FILE="$TARGETS" "$RPC" call config_read | json_ok "v.ok === true && v.addr === '0.0.0.0' && v.port === '5244' && v.data_dir === '/etc/openlist-rs'"
 OPENLIST_TARGETS_FILE="$TARGETS" "$RPC" call settings_read | json_ok "v.ok === true && v.core_repository === 'tagore-cai/openlist-rs' && v.github_token === '' && v.github_token_set === false"
 printf '%s' '{"limit":"20"}' | "$RPC" call logs_recent | json_ok "v.ok === true && v.source === 'logread' && Array.isArray(v.lines)"
 
-printf '%s' '{"addr":"bad addr","port":"5244","data_dir":"/var/lib/openlist-rs"}' | "$RPC" call config_save | json_ok "v.ok === false && v.code === 'invalid_addr'"
-printf '%s' '{"addr":"0.0.0.0","port":"70000","data_dir":"/var/lib/openlist-rs"}' | "$RPC" call config_save | json_ok "v.ok === false && v.code === 'invalid_port'"
+printf '%s' '{"addr":"bad addr","port":"5244","data_dir":"/etc/openlist-rs"}' | "$RPC" call config_save | json_ok "v.ok === false && v.code === 'invalid_addr'"
+printf '%s' '{"addr":"0.0.0.0","port":"70000","data_dir":"/etc/openlist-rs"}' | "$RPC" call config_save | json_ok "v.ok === false && v.code === 'invalid_port'"
 printf '%s' '{"addr":"0.0.0.0","port":"5244","data_dir":"/etc"}' | "$RPC" call config_save | json_ok "v.ok === false && v.code === 'invalid_data_dir'"
+# valid_data_dir 直接单测：/etc 仅放行本应用目录，其余 /etc/* 必须拒绝。
+(
+	set -- list
+	. "$RPC" >/dev/null 2>&1
+	valid_data_dir /etc/openlist-rs
+	valid_data_dir /mnt/sdb1/openlist-rs
+	! valid_data_dir /etc
+	! valid_data_dir /etc/init.d
+	! valid_data_dir /var/lib/openlist-rs/../openlist-rs
+	! valid_data_dir 'data'
+)
 printf '%s' '{"path":"/etc/passwd"}' | "$RPC" call core_upload_install | json_ok "v.ok === false && v.code === 'invalid_upload_path'"
 printf '%s' '{"tag":"../evil"}' | "$RPC" call core_install | json_ok "v.ok === false && v.code === 'invalid_tag'"
 "$RPC" call core_reinstall | json_ok "v.ok === false && v.code === 'core_not_installed'"
@@ -192,7 +203,7 @@ esac
 EOF
 chmod 755 "$FAKE_UCI_DIR/uci"
 
-printf '%s' '{"addr":"127.0.0.1","port":"8080","data_dir":"/var/lib/openlist-rs"}' |
+printf '%s' '{"addr":"127.0.0.1","port":"8080","data_dir":"/etc/openlist-rs"}' |
 	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call config_save |
 	json_ok "v.ok === true && v.restart === 'not_requested'"
 grep -q 'openlist-rs.main.addr=127.0.0.1' "$FAKE_UCI_STATE"
@@ -220,7 +231,7 @@ printf '%s' '{"clear_download_mirror":"true"}' |
 	json_ok "v.ok === true && v.download_mirror_set === false"
 
 # IPv6 listen addresses must produce a bracketed WebUI URL.
-printf '%s' '{"addr":"::1","port":"5244","data_dir":"/var/lib/openlist-rs"}' |
+printf '%s' '{"addr":"::1","port":"5244","data_dir":"/etc/openlist-rs"}' |
 	PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call config_save |
 	json_ok "v.ok === true"
 PATH="$FAKE_UCI_DIR:$PATH" FAKE_UCI_STATE="$FAKE_UCI_STATE" "$RPC" call config_read |
