@@ -276,7 +276,9 @@ async fn get_file(st: &AppState, vpath: &str, headers: &HeaderMap, head_only: bo
         Ok(d) => d,
         Err(e) => return bad_gateway(e),
     };
-    match proxy_stream(&driver, &entry, headers, "inline", stream_segments(st)).await {
+    // HEAD 只探测响应头，不启动分段下载
+    let segments = if head_only { 1 } else { stream_segments(st) };
+    match proxy_stream(&driver, &entry, headers, "inline", segments).await {
         Ok(resp) if head_only => {
             let (parts, _) = resp.into_parts();
             Response::from_parts(parts, Body::empty())
